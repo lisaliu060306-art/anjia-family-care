@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { handle } from '../server/core.js'
+
+const seen = []
+const up = createServer(async (q, s) => {
+  let b = ''; for await (const c of q) b += c
+  b = JSON.parse(b); seen.push({ url: q.url, headers: q.headers, body: b })
+  if (b.model === 'bad') return s.writeHead(401).end('secret detail')
+  const ant = q.url === '/messages', out = '{"category":"blood","items":[]}'
+  if (!b.stream) return s.end(JSON.stringify(ant ? { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '```json\n' + out + '\n```' }] } : { choices: [{ finish_reason: b.model === 'long' ? 'length' : 'stop', message: { content: out } }] }))
+  const ev = ant ? [{ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'x' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: '血红' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: '蛋白' } }, { type: 'message_stop' }]
+    : [{ choices: [{ delta: { content: '血红' } }] }, { choices: [{ delta: { content: '蛋白' }, finish_reason: 'stop' }] }]
+  const raw = Buffer.from(ev.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''))
+  for (let i = 0; i < raw.length; i += 7) s.write(raw.subarray(i, i + 7))   // splits characters across chunks
+  s.end()
+}).listen(0)
+await new Promise(r => up.once('listening', r))
+test.after(() => up.close())
+const env = { AI_PROVIDER: 'qwen', AI_API_KEY: 'k', AI_ACCESS_CODE: 'family-code-1234', AI_BASE_URL: 'http://127.0.0.1:' + up.address().port }
+const post = (path, body, o = {}, h = {}) => handle(new Request('http://x/api/' + path, { method: 'POST', headers: { 'x-anjia-code': env.AI_ACCESS_CODE, ...h }, body: JSON.stringify(body) }), { ...env, ...o })
+const img = { mime: 'image/jpeg', image: 'aGk=' }, talk = { question: '？', context: 'c', person: '爷爷', today: '2026-01-01' }
+
+test('needs a code, and says nothing useful without one', async () => {
+  assert.equal((await post('scan', img, {}, { 'x-anjia-code': 'wrong' })).status, 401)
+  assert.equal((await post('scan', img, { AI_ACCESS_CODE: '' })).status, 503)
+  assert.equal((await post('scan', img, {}, { origin: 'https://evil.test' })).status, 403)
+})
+test('locks out guessing', async () => {
+  const h = { 'x-anjia-code': 'nope', 'x-real-ip': '9.9.9.9' }
+  for (let i = 0; i < 10; i++) await post('check', {}, {}, h)
+  assert.equal((await post('check', {}, {}, { 'x-real-ip': '9.9.9.9' })).status, 429)
+})
+test('scan: qwen and anthropic', async () => {
+  assert.equal((await (await post('scan', img)).json()).category, 'blood')
+  assert.equal(seen.at(-1).body.model, 'qwen4-max'); assert.equal(seen.at(-1).body.enable_thinking, false)
+  assert.equal((await (await post('scan', img, { AI_PROVIDER: 'anthropic' })).json()).category, 'blood')
+  const a = seen.at(-1); assert.equal(a.body.model, 'claude-opus-5-6'); assert.equal(a.headers['x-api-key'], 'k'); assert.ok(!('temperature' in a.body))
+})
+test('chat streams from both without breaking characters', async () => {
+  assert.equal(await (await post('chat', talk)).text(), '血红蛋白')
+  assert.equal(await (await post('chat', talk, { AI_PROVIDER: 'anthropic' })).text(), '血红蛋白')
+})
+test('errors never leak provider details', async () => {
+  const r = await post('scan', img, { AI_SCAN_MODEL: 'bad' }); assert.equal(r.status, 502); assert.doesNotMatch(await r.text(), /secret/)
+  assert.match(await (await post('scan', img, { AI_SCAN_MODEL: 'long' })).text(), /内容太多/)
+  assert.equal((await post('scan', { mime: 'text/html', image: 'x' })).status, 400)
+})

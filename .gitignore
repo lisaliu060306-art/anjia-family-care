@@ -1,0 +1,8 @@
+node_modules/
+dist/
+public/lib/
+.env
+.env.*
+!.env.example
+*.anjia
+.DS_Store

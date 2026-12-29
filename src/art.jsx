@@ -1,0 +1,38 @@
+import { Camera, Check, ChevronLeft, ChevronRight, CloudUpload, Download, EyeOff, Eye, FileText, Files, HardDrive, Hospital, House, Info, LockKeyhole, MonitorSmartphone, NotebookPen, Pencil, Plus, RotateCcw, ScanText, Search, SendHorizontal, Settings2, Settings, ShieldCheck, Smartphone, Sparkles, Trash2, TriangleAlert, Upload, X, ZoomIn, ZoomOut, Square } from 'lucide'
+import { h } from 'preact'
+const icons = { Camera, Check, ChevronLeft, ChevronRight, CloudUpload, Download, EyeOff, Eye, FileText, Files, HardDrive, Hospital, House, Info, LockKeyhole, MonitorSmartphone, NotebookPen, Pencil, Plus, RotateCcw, ScanText, Search, SendHorizontal, Settings2, Settings, ShieldCheck, Smartphone, Sparkles, Trash2, TriangleAlert, Upload, X, ZoomIn, ZoomOut, Square }
+
+export const I = ({ n, s = 20 }) => <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9">{icons[n].map(([t, a]) => h(t, a))}</svg>
+
+export const Logo = () => <svg aria-hidden="true" width="40" height="40" viewBox="0 0 50 50"><path d="M25 45C10 37 2 27 2 17 2 6 15 1 23 9L25 12 28 9C36 1 48 7 48 17 48 27 39 37 25 45" fill="#16846e" /><path d="M25 45C38 37 48 27 48 17 47 7 37 1 28 9L25 12C16 22 16 34 25 45" fill="#31af8c" /><path d="M25 15V31M17 23H33" stroke="white" stroke-width="5.6" stroke-linecap="round" /></svg>
+
+export function Avatar({ i = 0, s = 34 }) {
+  const bg = ['#d0eae3', '#ffe6d5', '#dceafb', '#ffdfdc', '#f3e4fb', '#fff0ce'][i], hair = ['#edf1ee', '#f7f5ee', '#434e59', '#6b4a3c', '#49392e', '#5c5049'][i], shirt = ['#488b84', '#de8057', '#5c8dbc', '#d9828b', '#9870ac', '#dfa245'][i]
+  return <svg aria-hidden="true" width={s} height={s} viewBox="0 0 64 64" style={{ background: bg, borderRadius: '50%' }}>
+    {i % 2 === 1 && <ellipse cx="32" cy="14" rx="12" ry="11" fill={hair} stroke="#a39080" stroke-width=".65" />}
+    <path d="M7 67Q9 49 32 49T57 67" fill={shirt} /><path d="M23 50L32 62 41 50" fill="white" /><rect x="26" y="43" width="12" height="12" rx="5" fill="#f3b489" />
+    <path d="M13 31Q8 7 32 8T51 33" fill={i < 2 ? '#bac4c5' : hair} /><ellipse cx="14" cy="35" rx="4" ry="5" fill="#f3b489" /><ellipse cx="50" cy="35" rx="4" ry="5" fill="#f3b489" /><rect x="15" y="14" width="34" height="37" rx="16" fill="#ffcea7" />
+    <path d={i % 2 ? 'M14 33Q9 12 30 10Q54 8 50 32Q39 28 33 18Q28 27 14 33' : 'M14 33Q4 14 18 13Q19 4 30 7Q45 1 48 15Q56 19 49 31L43 20Q30 26 20 20L14 33'} fill={hair} stroke={i < 2 ? '#a5ada8' : hair} stroke-width=".7" />
+    <g stroke="#604238" fill="none" stroke-linecap="round" stroke-width="1.6"><path d="M22 34q2-3 5 0m10 0q2-3 5 0M28 42q4 4 8 0" />{(i === 0 || i === 4) && <><circle cx="24.5" cy="34" r="6" /><circle cx="39.5" cy="34" r="6" /><path d="M30.5 34h3" /></>}</g>
+    <g fill="#f09880"><ellipse cx="21" cy="39" rx="3" ry="1.6" /><ellipse cx="43" cy="39" rx="3" ry="1.6" /></g>
+  </svg>
+}
+
+const colors = { ct: 'e7f2ff 5697ea 2e65bc', contrast: 'ece9fe 977aea 674bc1', mri: 'def6f1 43bbac 1a857c', blood: 'ffebed f36b79 d84459', xray: 'e6efff 638ee5 375eb4', pet: 'fff0dc f8ac51 db7e2e', ultra: 'e5f5fd 48aedc 2878af', path: 'eee9ff 9875df 664cb4', photo: 'e0f4e9 4cba89 24855e', other: 'fff2d9 f9bc4b d9942d', visit: 'dff4ed 41b190 1a8669' }
+export function Med({ id }) {
+  const [bg, c, d] = (colors[id] || colors.other).split(' ').map(s => '#' + s)
+  const scanner = () => <><rect x="5" y="6" width={id === 'mri' ? 37 : 35} height="32" rx="8" fill={d} /><rect x="5" y="5" width={id === 'mri' ? 29 : 33} height="32" rx="8" fill={c} /><circle cx="21" cy="21" r="12" fill="white" /><circle cx="21" cy="21" r="9" fill={d} /><circle cx="22.5" cy="21.5" r="7" fill={bg} /><path d="M14 42h21" stroke={d} stroke-width="3" /><path d="M19 30h10v11H19z" fill={c} /><path d="M17 25h9l6 10H12z" fill="white" stroke={c} stroke-width=".7" /><path d="M12 35h20" stroke={d} stroke-width="3" />
+    {id === 'contrast' ? <><circle cx="37" cy="31" r="9" fill={d} stroke={bg} stroke-width="1.5" /><path d="M37 27v8m-4-4h8" stroke="#fff" stroke-width="2.6" /></> : id === 'pet' ? <path d="M16 20q6-7 12 0m-9 2q3-4 6 0" stroke={d} stroke-width="1.7" /> : id === 'mri' ? <path d="M37 14v8" stroke="white" stroke-width="2.6" /> : <path d="M30 10h3" stroke="white" stroke-width="2" />}</>
+  const art = {
+    ct: scanner, contrast: scanner, mri: scanner, pet: scanner,
+    blood: () => <><path d="M24 4C20 12 9 23 9 30a15 15 0 0 0 30 0C39 22 28 12 24 4" fill={c} /><path d="M24 4C25 17 43 31 20 44C32 47 42 36 38 25Z" fill={d} opacity=".55" /><path d="M15 29q-1 5 4 8" stroke="white" stroke-width="3" /></>,
+    xray: () => <><rect x="7" y="5" width="34" height="38" rx="5" fill={d} /><rect x="10" y="7" width="28" height="32" rx="3" fill={c} /><path d="M24 11v23m-8-21 8 3 8-3M24 20q-7-6-10 0m10 0q7-6 10 0M24 25q-7-6-10 0m10 0q7-6 10 0M24 30q-7-6-10 0m10 0q7-6 10 0" stroke="white" stroke-width="2" /></>,
+    ultra: () => <><rect x="3" y="6" width="39" height="29" rx="4" fill={c} /><rect x="6" y="9" width="33" height="22" rx="2" fill={d} /><path d="M22 12L12 24Q22 31 32 24Z" fill="white" /><path d="M16 23l3-1 3 1 4-2 3 3" stroke={c} stroke-width="2" /><path d="M18 35v5h10v-5" fill={d} /><path d="M12 41h22" stroke={c} stroke-width="3" /><path d="M42 28v12q-2 6-8 1" stroke={d} stroke-width="2" /><rect x="39" y="22" width="6" height="12" rx="2" fill="white" stroke={c} stroke-width="2" /></>,
+    path: () => <><path d="M22 14C44 11 44 38 28 39H16" stroke={d} stroke-width="5" /><path d="M10 41h29M8 32h17" stroke={c} stroke-width="4" /><g transform="rotate(30 22 15)"><rect x="19" y="3" width="6" height="25" rx="1" fill={d} /><rect x="16.5" y="7" width="11" height="17" rx="2" fill={c} /><path d="M17 9h10" stroke="white" stroke-width="1.4" /></g><circle cx="29" cy="18" r="4.5" fill={d} /><circle cx="29" cy="18" r="2" fill="#fff" /></>,
+    photo: () => <><rect x="6" y="10" width="35" height="30" rx="5" fill={d} transform="rotate(-10 22 24)" /><rect x="8" y="7" width="36" height="31" rx="5" fill="#fff" /><rect x="10" y="9" width="32" height="26" rx="3" fill={c} /><circle cx="19" cy="17" r="3.5" fill="white" /><path d="M12 31l8-8 5 5 7-9 8 12v2H12Z" fill="#fff" /></>,
+    visit: () => <><rect x="9" y="7" width="30" height="37" rx="5" fill={c} /><rect x="17" y="4" width="14" height="7" rx="3" fill={d} /><path d="M16 18h16M16 25h16M16 32h10" stroke="#fff" stroke-width="2.8" /></>,
+    other: () => <><path d="M4 14Q4 9 8 9h10l4 5h16q4 0 4 4v17H4Z" fill={d} /><rect x="9" y="16" width="29" height="12" rx="2" fill="#fff" /><path d="M4 19h36q5 0 4 5l-2 13q0 3-4 3H9q-4 0-4-4Z" fill={c} /><path d="M18 29h12m-6-6v12" stroke="white" stroke-width="3" /></>,
+  }
+  return <span class="med" style={{ background: bg }}><svg aria-hidden="true" width="42" height="42" viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round">{(art[id] || art.other)()}</svg></span>
+}
+export const Empty = () => <svg aria-hidden="true" width="90" height="76" viewBox="0 0 100 83"><ellipse cx="51" cy="72" rx="45" ry="5" fill="#e7efec" /><path d="M14 60Q0 57 2 35Q16 41 14 60M83 63Q77 42 96 32Q98 55 83 63" fill="#99d4b3" /><path d="M16 63L12 24Q12 20 17 20H35L42 26H80Q85 26 85 30L80 65Z" fill="#6db998" /><g transform="rotate(9 52 38)"><rect x="29" y="7" width="45" height="56" rx="4" fill="white" stroke="#b5d9cd" stroke-width="2" /><path d="M36 28h31m-31 7h24" stroke="#c5e3d9" stroke-width="3" /><path d="M38 18h10M43 13v10" stroke="#50ab8b" stroke-width="3" /></g><path d="M15 34h70q5 0 4 6l-6 27q0 4-6 4H24q-6 0-7-5l-6-27q-1-5 4-5" fill="#a0d8c1" /><path d="M50 60C31 49 47 39 50 48C56 39 68 49 50 60Z" fill="#fff" /></svg>
