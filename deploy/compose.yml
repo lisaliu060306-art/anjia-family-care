@@ -1,0 +1,15 @@
+name: anjia
+services:
+  app:
+    build: ..
+    env_file: ../.env
+    environment: { TRUST_PROXY: "true", PORT: "8787" }
+    restart: unless-stopped
+  web:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [app]
+    restart: unless-stopped
+volumes: { caddy: {} }

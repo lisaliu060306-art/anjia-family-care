@@ -40,9 +40,16 @@ npm run dev
 
 ## 放到网上
 
+**香港服务器（中国大陆家人用推荐）**：买一台 2 GB 内存以上的 Ubuntu 服务器，防火墙放行 80 和 443，把域名解析到服务器 IP，然后在服务器上运行：
+```bash
+git clone https://github.com/lisaliu060306-art/anjia-family-care.git
+cd anjia-family-care && sudo bash deploy/install.sh
+```
+脚本会询问域名和 API Key，自动申请 HTTPS 证书，并显示给家人的访问码。更新时运行 `git pull && sudo bash deploy/install.sh`。
+
 **Vercel**：导入这个仓库，在 Environment Variables 填入 `AI_PROVIDER`、`AI_API_KEY`、`AI_ACCESS_CODE`，然后部署。
 
-**自己的服务器**：
+**其他服务器**：
 ```bash
 docker build -t anjia .
 docker run -d -p 8787:8787 --env-file .env anjia

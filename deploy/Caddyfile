@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:8787 {
+		header_up X-Real-IP {remote_host}
+		flush_interval -1
+	}
+}
