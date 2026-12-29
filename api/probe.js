@@ -1,15 +1,14 @@
-// Temporary: counts how often fresh connections hang, with and without quick retries. Sends no data.
+// Temporary: compares ways of connecting from one server instance. Sends no data.
 import { Agent, fetch as get } from 'undici'
-import { dial } from '../server/dial.js'
-const u = 'https://dashscope.aliyuncs.com/compatible-mode/v1/models', a = 'https://ark.cn-beijing.volces.com/api/v3/models'
-let last
+import { connect } from 'node:net'
+const id = Math.random().toString(36).slice(2, 7), born = Date.now()
+const hosts = { ali: 'https://dashscope.aliyuncs.com/compatible-mode/v1/models', doubao: 'https://ark.cn-beijing.volces.com/api/v3/models', intl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models' }
+const time = async f => { const t = Date.now(); try { const v = await f(); return v + ' ' + (Date.now() - t) } catch (e) { return (e.cause?.code || e.code || e.name) + ' ' + (Date.now() - t) } }
+const via = opt => async u => { const d = new Agent({ connect: { timeout: 3000, ...opt } }); try { const r = await get(u, { dispatcher: d }); await r.body.cancel(); return r.status } finally { d.destroy() } }
+const native = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(4000) }); await r.body.cancel(); return r.status }
+const tcp = u => new Promise((ok, no) => { const s = connect({ host: new URL(u).host, port: 443, timeout: 3000 }); s.on('connect', () => { ok(s.remoteFamily + ' from ' + s.localFamily); s.destroy() }); s.on('timeout', () => { no({ name: 'tcp-timeout' }); s.destroy() }); s.on('error', no) })
 export const GET = async () => {
-  if (!last || Date.now() - last.at > 20_000) {
-    const raw = async x => { const t = Date.now(), d = new Agent({ connect: { timeout: 2500, family: 4 } }); try { const r = await get(x, { dispatcher: d }); await r.body.cancel(); return Date.now() - t } catch (e) { return e.cause?.code || e.name } finally { d.destroy() } }
-    const fixed = async x => { const t = Date.now(); try { const r = await dial(x, { signal: AbortSignal.timeout(20_000) }); await r.body.cancel(); return Date.now() - t } catch (e) { return e.cause?.code || e.name } }
-    const run = async (f, x) => (await Promise.all(Array.from({ length: 10 }, async () => { const o = []; for (let i = 0; i < 1; i++) o.push(await f(x)); return o }))).flat()
-    const sum = r => ({ ok: r.filter(Number.isFinite).length, of: r.length, slowest: Math.max(...r.filter(Number.isFinite)), errors: [...new Set(r.filter(x => !Number.isFinite(x)))] })
-    last = { at: Date.now(), once: { alibaba: sum(await run(raw, u)), doubao: sum(await run(raw, a)) }, retried: { alibaba: sum(await run(fixed, u)), doubao: sum(await run(fixed, a)) } }
-  }
-  return new Response(JSON.stringify(last), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  const out = { id, age: Math.round((Date.now() - born) / 1000), ip: await time(async () => (await (await fetch('https://api.ipify.org', { signal: AbortSignal.timeout(3000) })).text()).split('.').slice(0, 2).join('.')) }
+  await Promise.all(Object.entries(hosts).map(async ([k, u]) => { out[k] = { native: await time(() => native(u)), any: await time(() => via({})(u)), v4: await time(() => via({ family: 4 })(u)), tcp: await time(() => tcp(u)) } }))
+  return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 }
