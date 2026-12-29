@@ -9,13 +9,19 @@ async function post(path, code, body, signal) {
   if (!r.ok) throw Object.assign(Error((await r.json().catch(() => ({}))).error || 'AI 服务暂时不可用。'), { status: r.status })
   return r
 }
+// Long jobs answer 200 at once and put any problem in the body.
+async function result(r) {
+  const j = await r.json().catch(() => { throw Error('连接中断了，请再试一次。') })
+  if (j.error) throw Error(j.error)
+  return j
+}
 export async function status() {
   try {
     const r = await fetch('/api/status', { cache: 'no-store' })
     return r.ok && r.headers.get('content-type')?.includes('json') ? await r.json() : { ready: false, missing: true }
   } catch { return { ready: false, offline: true } }
 }
-export const check = code => post('check', code, {}).then(r => r.json())
+export const check = code => post('check', code, {}).then(result)
 
 const s = (v, n = 200) => v == null || typeof v === 'object' ? '' : String(v).trim().slice(0, n)
 export function normalize(j) {
@@ -27,7 +33,7 @@ export function normalize(j) {
     unclear: (Array.isArray(j.unclear) ? j.unclear : []).map(x => s(x)).filter(Boolean).slice(0, 10),
   }
 }
-export const scan = async (code, image, signal) => normalize(await (await post('scan', code, image, signal)).json())
+export const scan = async (code, image, signal) => normalize(await result(await post('scan', code, image, signal)))
 
 export async function chat(code, body, onText, signal) {
   const r = await post('chat', code, body, signal), dec = new TextDecoder(), rd = r.body.getReader()

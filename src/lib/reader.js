@@ -30,7 +30,7 @@ async function encode(c) {
     if (s !== c) { const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height) }
     for (const q of [.92, .84]) {
       const url = s.toDataURL('image/jpeg', q)
-      if (url.length < 4.2e6) return { mime: 'image/jpeg', image: url.slice(url.indexOf(',') + 1) }
+      if (url.length < 3.7e6) return { mime: 'image/jpeg', image: url.slice(url.indexOf(',') + 1) }
     }
   }
 }

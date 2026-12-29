@@ -1,17 +1,17 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { chat, config, health, ping, scan, UpstreamError } from './providers.js'
 
 // Nothing here writes to disk or logs a request body. Reports pass through memory only.
-const MAX = 4_400_000
+const MAX = 3_950_000
 const json = (o, status = 200) => new Response(JSON.stringify(o), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 })
-const digest = s => createHash('sha256').update(String(s)).digest()
+const digest = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))))
+const same = async (a, b) => { const [x, y] = [await digest(a), await digest(b)]; let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return !d }
 const decode = s => { try { return decodeURIComponent(s || '') } catch { return '' } }
 const fails = new Map()
 let checked
 
-function guard(req, env) {
+async function guard(req, env) {
   const want = env.AI_ACCESS_CODE || ''
   if (want.length < 12) return json({ error: '服务器还没有设置访问码（AI_ACCESS_CODE，至少 12 位）。' }, 503)
   const origin = req.headers.get('origin')
@@ -20,7 +20,7 @@ function guard(req, env) {
   const ip = (req.headers.get('x-real-ip') || 'local'), now = Date.now()
   const f = fails.get(ip)
   if (f && f.n >= 10 && now - f.at < 600_000) return json({ error: '尝试次数过多，请 10 分钟后再试。' }, 429)
-  if (!timingSafeEqual(digest(decode(req.headers.get('x-anjia-code'))), digest(want))) {
+  if (!await same(decode(req.headers.get('x-anjia-code')), want)) {
     if (fails.size > 5000) fails.clear()
     fails.set(ip, { n: f && now - f.at < 600_000 ? f.n + 1 : 1, at: now })
     return json({ error: '访问码不正确。' }, 401)
@@ -50,6 +50,21 @@ function explain(e) {
   return json({ error: 'AI 服务暂时不可用。' }, 502)
 }
 
+/** Edge servers must start answering within seconds; spaces keep the line open while the model reads. */
+function patient(work) {
+  const en = new TextEncoder()
+  let beat
+  return new Response(new ReadableStream({
+    async start(ctl) {
+      ctl.enqueue(en.encode(' '))
+      beat = setInterval(() => ctl.enqueue(en.encode(' ')), 4000)
+      const r = await work().then(json, explain)
+      clearInterval(beat)
+      try { ctl.enqueue(en.encode(await r.text())); ctl.close() } catch {}   // the visitor may have left
+    },
+    cancel() { clearInterval(beat) },
+  }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' } })
+}
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : ''
 
 export async function handle(req, env = process.env) {
@@ -61,11 +76,11 @@ export async function handle(req, env = process.env) {
     return json({ ...checked.r, ready: c.ok && (env.AI_ACCESS_CODE || '').length >= 12, label: c.label, scan: c.scan, chat: c.chat })
   }
   if (req.method !== 'POST' || !['/api/check', '/api/scan', '/api/chat'].includes(path)) return json({ error: 'Not found' }, 404)
-  const bad = guard(req, env)
+  const bad = await guard(req, env)
   if (bad) return bad
   if (!c.ok) return json({ error: '服务器还没有设置 AI 密钥（AI_API_KEY）。' }, 503)
   if (path === '/api/check') {
-    try { return json({ ok: true, label: c.label, model: await ping(c, AbortSignal.timeout(45_000)) }) } catch (e) { return explain(e) }
+    return patient(async () => ({ ok: true, label: c.label, model: await ping(c, AbortSignal.timeout(60_000)) }))
   }
   if (+req.headers.get('content-length') > MAX) return json({ error: '图片过大。' }, 413)
   let b
@@ -75,10 +90,10 @@ export async function handle(req, env = process.env) {
     b = JSON.parse(raw)
   } catch { return json({ error: '请求格式错误。' }, 400) }
 
-  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(170_000)].filter(Boolean))
+  const signal = AbortSignal.timeout(170_000)
   if (path === '/api/scan') {
     if (!/^image\/(jpeg|png|webp)$/.test(b.mime) || typeof b.image !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(b.image)) return json({ error: '图片格式错误。' }, 400)
-    try { return json(await scan(c, b, signal)) } catch (e) { return explain(e) }
+    return patient(() => scan(c, b, signal))
   }
 
   const question = str(b.question, 1000).trim(), context = str(b.context, 60_000)

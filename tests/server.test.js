@@ -15,6 +15,9 @@ const up = createServer(async (q, s) => {
   if (b.model === 'broke') return s.writeHead(400).end('{"error":{"code":"Arrearage"}}')
   if (b.model === 'bad') return s.writeHead(401).end('secret detail')
   const ant = q.url === '/messages', out = '{"category":"blood","items":[]}'
+  if (globalThis.stall > 0) { globalThis.stall--; return s.socket.destroy() }
+  const say = b.messages.at(-1).content.includes?.('档案') ? '' : ant ? '```json\n' + out + '\n```' : out
+  if (say) { const parts = say.match(/[\s\S]{1,9}/g); for (const t of parts) s.write('data: ' + JSON.stringify(ant ? { type: 'content_block_delta', delta: { type: 'text_delta', text: t } } : { choices: [{ delta: { content: t } }] }) + '\n\n'); return s.end('data: ' + JSON.stringify(ant ? { type: 'message_delta', delta: { stop_reason: 'end_turn' } } : { choices: [{ delta: {}, finish_reason: b.model === 'long' ? 'length' : 'stop' }] }) + '\n\n') }
   if (!b.stream) return s.end(JSON.stringify(ant ? { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '```json\n' + out + '\n```' }] } : { choices: [{ finish_reason: b.model === 'long' ? 'length' : 'stop', message: { content: out } }] }))
   const ev = ant ? [{ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'x' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: '血红' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: '蛋白' } }, { type: 'message_stop' }]
     : [{ choices: [{ delta: { content: '血红' } }] }, { choices: [{ delta: { content: '蛋白' }, finish_reason: 'stop' }] }]
@@ -49,7 +52,7 @@ test('chat streams from both without breaking characters', async () => {
   assert.equal(await (await post('chat', talk, { AI_PROVIDER: 'anthropic' })).text(), '血红蛋白')
 })
 test('errors never leak provider details', async () => {
-  const r = await post('scan', img, { AI_SCAN_MODEL: 'bad' }); assert.equal(r.status, 502); assert.doesNotMatch(await r.text(), /secret/)
+  const t = await (await post('scan', img, { AI_SCAN_MODEL: 'bad' })).text(); assert.match(t, /密钥/); assert.doesNotMatch(t, /secret/)
   assert.match(await (await post('scan', img, { AI_SCAN_MODEL: 'long' })).text(), /内容太多/)
   assert.equal((await post('scan', { mime: 'text/html', image: 'x' })).status, 400)
 })
@@ -82,11 +85,15 @@ test('doubao: chosen by name or by the shape of its key', async () => {
   assert.equal((await (await post('scan', img, o)).json()).category, 'blood')
   assert.equal(seen.at(-1).body.model, 'doubao-seed-2-1-pro-260915'); assert.deepEqual(seen.at(-1).body.thinking, { type: 'disabled' }); assert.ok(!('enable_thinking' in seen.at(-1).body))
   assert.equal(await (await post('chat', talk, o)).text(), '血红蛋白')
-  globalThis.strict = true; assert.equal((await post('scan', img, o)).status, 200); globalThis.strict = false
+  globalThis.strict = true; assert.equal((await (await post('scan', img, o)).json()).category, 'blood'); globalThis.strict = false
   assert.match(await (await post('scan', img, { ...o, AI_SCAN_MODEL: 'closed' })).text(), /开通/)
 })
 test('status shows health, never the key', async () => {
   const get = async o => (await handle(new Request('http://x/api/status'), { ...env, ...o })).text()
   const t = await get({ AI_API_KEY: 'sk-abcdefghijklmnopqrstuv' }); assert.match(t, /"key":"ok","reach":"yes"/); assert.doesNotMatch(t, /abcdef/)
   assert.match(await get({ AI_API_KEY: 'sk-密钥' }), /characters/)
+})
+test('a dropped connection is retried; a stuck one is given up on', async () => {
+  globalThis.stall = 1
+  assert.equal((await (await post('scan', img)).json()).category, 'blood'); assert.equal(globalThis.stall, 0)
 })

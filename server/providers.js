@@ -1,4 +1,3 @@
-import { dial } from './dial.js'
 import { SCAN, chat as chatPrompt } from './prompts.js'
 
 const defaults = {
@@ -52,12 +51,17 @@ async function once(c, url, path, body, signal) {
   const headers = { 'content-type': 'application/json' }
   if (c.kind === 'anthropic') Object.assign(headers, { 'x-api-key': c.key, 'anthropic-version': '2023-06-01' })
   else if (c.key) headers.authorization = 'Bearer ' + c.key
+  // Everything is streamed, so a healthy service answers quickly. Silence means a stuck connection.
+  const ctl = new AbortController(), stop = () => ctl.abort(signal.reason)
+  signal?.addEventListener('abort', stop, { once: true })
+  if (signal?.aborted) stop()
+  const slow = setTimeout(() => ctl.abort(Error('slow')), c.patience || 22_000)
   let r
-  try { r = await dial(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal }) } catch (e) {
+  try { r = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal }) } catch (e) {
     if (signal?.aborted) throw signal.reason
-    const why = e.cause?.code || ''
+    const why = ctl.signal.aborted ? 'slow' : e.cause?.code || ''
     throw new UpstreamError(0, /^\w{1,40}$/.test(why) ? why : 'network')
-  }
+  } finally { clearTimeout(slow) }
   if (r.ok) return r
   // Keep only the short error code. Provider messages can echo the request, which holds medical data.
   const e = await r.json().catch(() => ({})), code = String(e.error?.code || e.code || e.error?.type || '')
@@ -68,7 +72,6 @@ async function once(c, url, path, body, signal) {
 async function call(c, path, body, signal) {
   const urls = [...new Set([c.url, ...(c.kind === 'qwen' && c.url.startsWith('https:') ? [defaults.qwen.url] : [])])]
   const models = [...new Set([body.model, ...c.spare])]
-  let first
   const { thinking, response_format, ...plain } = body
   const send = async (url, model) => {
     try { return await once(c, url, path, { ...body, model }, signal) } catch (e) {
@@ -77,33 +80,54 @@ async function call(c, path, body, signal) {
       return once(c, url, path, { ...plain, model }, signal)
     }
   }
-  for (const model of models) for (const url of urls) {
-    try { return await send(url, model) } catch (e) {
+  let first, stuck = 0
+  for (const model of models) for (let i = 0; i < urls.length;) {
+    try { return { r: await send(urls[i], model), model } } catch (e) {
       if (!(e instanceof UpstreamError)) throw e
       // An answer from the provider says more than a failed connection.
       if (!first || (!first.status && e.status)) first = e
       if (e.code.startsWith('key-')) throw e
+      if (e.status === 0) { if (++stuck >= 4) throw first; if (stuck % 2) continue; i++; continue }   // same request again, then the other address
       // Another address or model cannot fix an unpaid bill, a rate limit or an outage.
-      if (/arrear/i.test(e.code) || ![0, 400, 401, 403, 404].includes(e.status)) throw e
+      if (/arrear/i.test(e.code) || ![400, 401, 403, 404].includes(e.status)) throw e
+      i++
     }
   }
   throw first
+}
+
+/** Yields plain text pieces whichever provider is in use. */
+async function* stream(c, body, signal, used = {}) {
+  const ant = c.kind === 'anthropic', { r, model } = await call(c, ant ? '/messages' : '/chat/completions', { ...body, stream: true }, signal)
+  used.model = model
+  let end = ''
+  for await (const data of sse(r.body)) {
+    if (data === '[DONE]') { end ||= 'stop'; break }
+    const e = JSON.parse(data)
+    if (e.type === 'error' || e.error) throw new UpstreamError(502)
+    if (e.type === 'message_delta') end = e.delta?.stop_reason || end
+    if (e.type === 'message_stop') end ||= 'stop'
+    const t = ant ? (e.delta?.type === 'text_delta' ? e.delta.text : '') : e.choices?.[0]?.delta?.content
+    if (t) yield t
+    if (e.choices?.[0]?.finish_reason) end = e.choices[0].finish_reason
+  }
+  if (!end) throw new UpstreamError(502)
+  used.cut = end === 'length' || end === 'max_tokens'
 }
 
 /** What can be said about the setup without revealing the key or spending anything. */
 export async function health(c) {
   const key = !c.key ? 'missing' : /[^\x21-\x7e]/.test(c.key) ? 'characters' : /\*{3}|\.{3}/.test(c.key) ? 'masked' : c.key.length < 20 ? 'short' : 'ok'
   let reach
-  try { const r = await dial(c.url + '/models', { signal: AbortSignal.timeout(8000) }); await r.body?.cancel(); reach = 'yes' } catch (e) { reach = String(e.cause?.code || e.name || 'no').slice(0, 40) }
+  try { const r = await fetch(c.url + '/models', { signal: AbortSignal.timeout(8000) }); await r.body?.cancel(); reach = 'yes' } catch (e) { reach = String(e.cause?.code || e.name || 'no').slice(0, 40) }
   return { key, reach }
 }
 
 /** A tiny request with no family data, to prove that key, address and model work. */
 export async function ping(c, signal) {
-  const messages = [{ role: 'user', content: '只回答：好' }]
-  const r = c.kind === 'anthropic' ? await call(c, '/messages', { model: c.chat, max_tokens: 2000, messages }, signal)
-    : await call(c, '/chat/completions', { model: c.chat, messages, ...quick(c) }, signal)
-  return (await r.json()).model || c.chat
+  const used = {}
+  for await (const _ of stream(c, { model: c.chat, ...(c.kind === 'anthropic' && { max_tokens: 2000 }), messages: [{ role: 'user', content: '只回答：好' }], ...quick(c) }, signal, used)) ;
+  return used.model
 }
 
 export function parseJson(s) {
@@ -123,50 +147,28 @@ export async function scan(c, page, signal) {
   }
 }
 async function read(c, { image, mime }, signal) {
-  const ask = '请转录这一页，按要求输出 JSON。'
-  if (c.kind === 'anthropic') {
-    const j = await (await call(c, '/messages', {
-      model: c.scan, max_tokens: 24000, system: SCAN,
-      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: image } }, { type: 'text', text: ask }] }],
-    }, signal)).json()
-    if (j.stop_reason === 'max_tokens') throw Error('truncated')
-    return parseJson(j.content?.filter(b => b.type === 'text').map(b => b.text).join(''))
-  }
-  const j = await (await call(c, '/chat/completions', {
+  const ask = '请转录这一页，按要求输出 JSON。', used = {}
+  const body = c.kind === 'anthropic' ? {
+    model: c.scan, max_tokens: 24000, system: SCAN,
+    messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: image } }, { type: 'text', text: ask }] }],
+  } : {
     model: c.scan, temperature: 0, ...(c.kind !== 'qwen' && { max_tokens: c.kind === 'doubao' ? 16384 : 8192 }),
-    response_format: { type: 'json_object' },
-    ...quick(c),
+    response_format: { type: 'json_object' }, ...quick(c),
     messages: [
       { role: 'system', content: SCAN },
       { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:${mime};base64,${image}` } }, { type: 'text', text: ask }] },
     ],
-  }, signal)).json()
-  const m = j.choices?.[0]
-  if (m?.finish_reason === 'length') throw Error('truncated')
-  return parseJson(m?.message?.content)
+  }
+  let text = ''
+  for await (const t of stream({ ...c, patience: 45_000 }, body, signal, used)) text += t
+  if (used.cut) throw Error('truncated')
+  return parseJson(text)
 }
 
-/** Yields plain text pieces whichever provider is in use. */
-export async function* chat(c, { question, person, today, history, context }, signal) {
-  const system = chatPrompt(person, today)
-  const messages = [...history, { role: 'user', content: `<档案>\n${context}\n</档案>\n\n问题：${question}` }]
-  const r = c.kind === 'anthropic'
-    ? await call(c, '/messages', { model: c.chat, max_tokens: 12000, system, messages, stream: true }, signal)
-    : await call(c, '/chat/completions', {
-      model: c.chat, max_tokens: 4096, temperature: 0.2, stream: true,
-      ...(c.think ? {} : quick(c)),
-      messages: [{ role: 'system', content: system }, ...messages],
-    }, signal)
-  let ended = false
-  for await (const data of sse(r.body)) {
-    if (data === '[DONE]') { ended = true; break }
-    const e = JSON.parse(data)
-    if (e.type === 'error' || e.error) throw new UpstreamError(502)
-    if (e.type === 'message_stop' || e.choices?.[0]?.finish_reason) ended = true
-    const t = c.kind === 'anthropic' ? (e.delta?.type === 'text_delta' ? e.delta.text : '') : e.choices?.[0]?.delta?.content
-    if (t) yield t
-  }
-  if (!ended) throw new UpstreamError(502)
+export function chat(c, { question, person, today, history, context }, signal) {
+  const system = chatPrompt(person, today), messages = [...history, { role: 'user', content: `<档案>\n${context}\n</档案>\n\n问题：${question}` }]
+  return stream(c, c.kind === 'anthropic' ? { model: c.chat, max_tokens: 12000, system, messages }
+    : { model: c.chat, max_tokens: 4096, temperature: 0.2, ...(c.think ? {} : quick(c)), messages: [{ role: 'system', content: system }, ...messages] }, signal)
 }
 
 export async function* sse(body) {
