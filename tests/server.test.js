@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { handle } from '../server/core.js'
+import { config } from '../server/providers.js'
 
 const seen = []
 const up = createServer(async (q, s) => {
@@ -46,4 +47,9 @@ test('errors never leak provider details', async () => {
   const r = await post('scan', img, { AI_SCAN_MODEL: 'bad' }); assert.equal(r.status, 502); assert.doesNotMatch(await r.text(), /secret/)
   assert.match(await (await post('scan', img, { AI_SCAN_MODEL: 'long' })).text(), /内容太多/)
   assert.equal((await post('scan', { mime: 'text/html', image: 'x' })).status, 400)
+})
+test('accepts the API host in any form', () => {
+  for (const u of ['ws.cn-beijing.maas.aliyuncs.com', 'https://ws.cn-beijing.maas.aliyuncs.com/', ' https://ws.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/ '])
+    assert.equal(config({ AI_BASE_URL: u }).url, 'https://ws.cn-beijing.maas.aliyuncs.com/compatible-mode/v1')
+  assert.equal(config({}).url, 'https://dashscope.aliyuncs.com/compatible-mode/v1')
 })

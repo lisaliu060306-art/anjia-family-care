@@ -6,13 +6,20 @@ const defaults = {
   openai: { url: '', model: '', label: '自定义模型' },
 }
 
+// Model Studio shows a bare "API Host"; accept that as well as the full address.
+const address = (kind, u) => {
+  u = u.trim().replace(/\/+$/, '')
+  if (u && !/^https?:\/\//.test(u)) u = 'https://' + u
+  return kind === 'qwen' && /^https:\/\/[^/]+$/.test(u) ? u + '/compatible-mode/v1' : u
+}
+
 export function config(env = process.env) {
   const kind = env.AI_PROVIDER || 'qwen', d = defaults[kind]
   if (!d) throw Error('AI_PROVIDER must be qwen, anthropic or openai')
   const c = {
     kind, label: d.label,
-    key: env.AI_API_KEY || '',
-    url: (env.AI_BASE_URL || d.url).replace(/\/+$/, ''),
+    key: (env.AI_API_KEY || '').trim(),
+    url: address(kind, env.AI_BASE_URL || d.url),
     scan: env.AI_SCAN_MODEL || d.model,
     chat: env.AI_CHAT_MODEL || env.AI_SCAN_MODEL || d.model,
     think: env.AI_CHAT_THINKING === 'true',
