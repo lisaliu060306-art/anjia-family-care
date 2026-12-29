@@ -152,6 +152,8 @@ export function analyze(r) {
   }
   let focus = false
   for (const l of rows) {
+    // Form fields and signatures are not findings, and "临床诊断:" is usually left empty.
+    if (/^(临床诊断[:：]?\s*$|检[测验]仪器|采样地点|检[验查]者|审核者|报告者|(申请|采样|接收|报告|检[验查]|打印)时间|注\d?[:：]|地址|电话)/.test(l)) { focus = false; continue }
     if (/报告医[生师]|审核医[生师]|签名|影像所见|^备注|^报告日期/.test(l)) focus = false
     if (/影像诊断|检查结论|印象|提示:|诊断:|结论:|小结|病理诊断|诊断意见|impression|conclusion|findings/i.test(l)) focus = true
     if (focus || /建议|复查|随访|复诊/.test(l)) key.push(l)

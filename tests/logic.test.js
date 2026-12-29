@@ -83,3 +83,9 @@ test('model output is coerced, never trusted', () => {
   const n = normalize({ category: 'evil', examDate: '2026-02-31', items: [{ name: '钾', value: 4.2, flag: 'H' }, null, { value: 1 }], unclear: 'x' })
   assert.equal(n.category, 'other'); assert.equal(n.date, ''); assert.equal(n.items.length, 1); assert.equal(n.items[0].value, '4.2'); assert.equal(n.items[0].flag, 'high')
 })
+test('summary leaves out form fields and signatures', () => {
+  const t = '临床诊断:\n检测仪器:Infinity_3\n采样地点:7A病区\n检验者:某某\n报告时间:2026-12-21 08:59'
+  assert.equal(analyze(rec({ text: t, items: [lab('钾', '4.2', 'mmol/L', '3.5-5.3')] })).summary, '')
+  assert.match(analyze(rec({ cat: 'ct', text: '影像诊断:\n右肺小结节\n报告时间:2026-01-01' })).summary, /右肺小结节/)
+  assert.doesNotMatch(analyze(rec({ cat: 'ct', text: '影像诊断:\n右肺小结节\n报告时间:2026-01-01' })).summary, /报告时间/)
+})
