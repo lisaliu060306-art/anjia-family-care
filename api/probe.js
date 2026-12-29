@@ -1,16 +1,15 @@
-// Temporary: measures how reliably this server reaches fixed AI addresses. Sends no data.
-import { lookup } from 'node:dns/promises'
-import { config } from '../server/providers.js'
+// Temporary: counts how often fresh connections hang, with and without quick retries. Sends no data.
+import { Agent, fetch as get } from 'undici'
+import { dial } from '../server/dial.js'
+const u = 'https://dashscope.aliyuncs.com/compatible-mode/v1/models', a = 'https://ark.cn-beijing.volces.com/api/v3/models'
 let last
-const hosts = ['https://dashscope.aliyuncs.com/compatible-mode/v1/models', 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models', 'https://ark.cn-beijing.volces.com/api/v3/models', 'https://api.anthropic.com/v1/models']
 export const GET = async () => {
   if (!last || Date.now() - last.at > 20_000) {
-    const one = async u => { const t = Date.now(); try { const r = await fetch(u, { signal: AbortSignal.timeout(12_000), headers: { connection: 'close' } }); await r.body?.cancel(); return `${r.status} ${Date.now() - t}ms` } catch (e) { return `${e.cause?.code || e.name} ${Date.now() - t}ms` } }
-    const res = await Promise.all(hosts.map(async u => [new URL(u).host, await Promise.all([1, 2, 3, 4].map(() => one(u)))]))
-    const u = new URL(config().url), std = u.host === 'dashscope.aliyuncs.com'
-    const ip = await lookup(u.host, { all: true }).then(a => a.map(x => x.family + ':' + x.address.split('.').slice(0, 2).join('.')), e => e.code)
-    const mine = { standard: std, shape: u.host.replace(/^[^.]+/, m => '*'.repeat(Math.min(3, m.length))), ip, tries: [await one(u + '/models'), await one(u + '/models')] }
-    last = { mine, at: Date.now(), region: process.env.VERCEL_REGION, ...Object.fromEntries(res) }
+    const raw = async x => { const t = Date.now(), d = new Agent({ connect: { timeout: 2500, family: 4 } }); try { const r = await get(x, { dispatcher: d }); await r.body.cancel(); return Date.now() - t } catch (e) { return e.cause?.code || e.name } finally { d.destroy() } }
+    const fixed = async x => { const t = Date.now(); try { const r = await dial(x, { signal: AbortSignal.timeout(40_000) }); await r.body.cancel(); return Date.now() - t } catch (e) { return e.cause?.code || e.name } }
+    const run = async (f, x) => (await Promise.all(Array.from({ length: 5 }, async () => { const o = []; for (let i = 0; i < 6; i++) o.push(await f(x)); return o }))).flat()
+    const sum = r => ({ ok: r.filter(Number.isFinite).length, of: r.length, slowest: Math.max(...r.filter(Number.isFinite)), errors: [...new Set(r.filter(x => !Number.isFinite(x)))] })
+    last = { at: Date.now(), once: { alibaba: sum(await run(raw, u)), doubao: sum(await run(raw, a)) }, retried: { alibaba: sum(await run(fixed, u)), doubao: sum(await run(fixed, a)) } }
   }
-  return new Response(JSON.stringify(last, null, 1), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  return new Response(JSON.stringify(last), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 }

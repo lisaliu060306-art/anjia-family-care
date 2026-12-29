@@ -14,12 +14,13 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
+    "undici": "^8.14.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
     "lucide": "^1.96.0",
     "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",
     "preact": "^11.3.0"
-  },
-  "devDependencies": {
-    "vite": "^8.4.6"
   }
 }

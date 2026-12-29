@@ -34,7 +34,7 @@ function explain(e) {
     const tag = `（代码 ${e.status}${e.code ? ' ' + e.code : ''}）`
     if (e.code === 'key-characters') return json({ error: 'Vercel 里的 AI_API_KEY 含有中文或特殊字符，不是完整的密钥。请重新粘贴完整的密钥，再重新部署。' }, 502)
     if (e.code === 'key-masked') return json({ error: 'Vercel 里的 AI_API_KEY 是打了星号的隐藏版本，不能使用。请在控制台重新复制完整的密钥，再重新部署。' }, 502)
-    if (e.status === 0) return json({ error: '服务器连接不到 AI 地址，请检查 AI_BASE_URL。' + tag }, 502)
+    if (e.status === 0) return json({ error: '网站服务器暂时连不上 AI，请过一会儿再试。' + tag }, 502)
     if (/arrear/i.test(e.code) || e.status === 402) return json({ error: 'AI 账户欠费或余额不足，请充值。' + tag }, 502)
     if (/quota|FreeTier/i.test(e.code)) return json({ error: 'AI 免费额度已用完或未开通，请到模型控制台查看。' + tag }, 503)
     if (e.status === 401) return json({ error: 'AI 密钥不正确，请重新复制 AI_API_KEY。' + tag }, 502)

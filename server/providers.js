@@ -1,3 +1,4 @@
+import { dial } from './dial.js'
 import { SCAN, chat as chatPrompt } from './prompts.js'
 
 const defaults = {
@@ -52,7 +53,7 @@ async function once(c, url, path, body, signal) {
   if (c.kind === 'anthropic') Object.assign(headers, { 'x-api-key': c.key, 'anthropic-version': '2023-06-01' })
   else if (c.key) headers.authorization = 'Bearer ' + c.key
   let r
-  try { r = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal }) } catch (e) {
+  try { r = await dial(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal }) } catch (e) {
     if (signal?.aborted) throw signal.reason
     const why = e.cause?.code || ''
     throw new UpstreamError(0, /^\w{1,40}$/.test(why) ? why : 'network')
@@ -93,7 +94,7 @@ async function call(c, path, body, signal) {
 export async function health(c) {
   const key = !c.key ? 'missing' : /[^\x21-\x7e]/.test(c.key) ? 'characters' : /\*{3}|\.{3}/.test(c.key) ? 'masked' : c.key.length < 20 ? 'short' : 'ok'
   let reach
-  try { const r = await fetch(c.url + '/models', { signal: AbortSignal.timeout(8000) }); await r.body?.cancel(); reach = 'yes' } catch (e) { reach = String(e.cause?.code || e.name || 'no').slice(0, 40) }
+  try { const r = await dial(c.url + '/models', { signal: AbortSignal.timeout(8000) }); await r.body?.cancel(); reach = 'yes' } catch (e) { reach = String(e.cause?.code || e.name || 'no').slice(0, 40) }
   return { key, reach }
 }
 
