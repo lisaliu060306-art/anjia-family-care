@@ -86,7 +86,7 @@ function Status({ it }) {
 }
 function Items({ items, edit }) {
   if (!items.length && !edit) return null
-  const set = (i, k, v) => { const next = items.map((it, n) => n === i ? { ...it, [k]: v, flag: k === 'value' || k === 'range' ? '' : it.flag, check: '' } : it); edit(next) }
+  const set = (i, k, v) => { const next = items.map((it, n) => n === i ? { ...it, [k]: v, flag: k === 'value' || k === 'range' ? '' : it.flag, check: '', unsure: undefined } : it); edit(next) }
   const inp = (it, i, k, label) => <input aria-label={`${it.name || '第 ' + (i + 1) + ' 行'} ${label}`} placeholder={label} maxLength={80} value={it[k]} onInput={e => set(i, k, e.target.value)} />
   const todo = items.filter(i => i.check).length
   return <div class="labs">
@@ -98,7 +98,7 @@ function Items({ items, edit }) {
       {it.check && <small class="why">{it.check}</small>}
     </div>)}
     {edit && <div class="split wrap"><B c="plain link" i="Plus" s={16} onClick={() => edit([...items, { name: '', code: '', value: '', unit: '', range: '', flag: '', check: '' }])}>补一行</B>
-      {todo > 0 && <B c="plain link" i="Check" s={16} onClick={() => edit(items.map(i => ({ ...i, check: '' })))}>已对照原件，全部无误</B>}</div>}
+      {todo > 0 && <B c="plain link" i="Check" s={16} onClick={() => edit(items.map(i => ({ ...i, check: '', unsure: undefined })))}>已对照原件，全部无误</B>}</div>}
   </div>
 }
 function Summary({ r }) {

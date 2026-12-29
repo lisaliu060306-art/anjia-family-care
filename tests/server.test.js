@@ -8,6 +8,8 @@ const seen = []
 const up = createServer(async (q, s) => {
   let b = ''; for await (const c of q) b += c
   b = JSON.parse(b); seen.push({ url: q.url, headers: q.headers, body: b })
+  if (b.model === 'gone' || (globalThis.block && b.model === 'qwen4-max')) return s.writeHead(404).end('{"error":{"code":"model_not_found","message":"private text"}}')
+  if (b.model === 'broke') return s.writeHead(400).end('{"error":{"code":"Arrearage"}}')
   if (b.model === 'bad') return s.writeHead(401).end('secret detail')
   const ant = q.url === '/messages', out = '{"category":"blood","items":[]}'
   if (!b.stream) return s.end(JSON.stringify(ant ? { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '```json\n' + out + '\n```' }] } : { choices: [{ finish_reason: b.model === 'long' ? 'length' : 'stop', message: { content: out } }] }))
@@ -49,7 +51,17 @@ test('errors never leak provider details', async () => {
   assert.equal((await post('scan', { mime: 'text/html', image: 'x' })).status, 400)
 })
 test('accepts the API host in any form', () => {
-  for (const u of ['ws.cn-beijing.maas.aliyuncs.com', 'https://ws.cn-beijing.maas.aliyuncs.com/', ' https://ws.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/ '])
+  for (const u of ['ws.cn-beijing.maas.aliyuncs.com', 'https://ws.cn-beijing.maas.aliyuncs.com/', ' https://ws.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/ ', 'https://ws.cn-beijing.maas.aliyuncs.com/api/v1'])
     assert.equal(config({ AI_BASE_URL: u }).url, 'https://ws.cn-beijing.maas.aliyuncs.com/compatible-mode/v1')
   assert.equal(config({}).url, 'https://dashscope.aliyuncs.com/compatible-mode/v1')
+})
+test('falls back to another model, and explains failures by code only', async () => {
+  globalThis.block = true
+  assert.equal((await (await post('scan', img)).json()).category, 'blood'); assert.equal(seen.at(-1).body.model, 'qwen3.7-plus')
+  globalThis.block = false
+  const t = await (await post('scan', img, { AI_SCAN_MODEL: 'gone' })).text(); assert.match(t, /404 model_not_found/); assert.doesNotMatch(t, /private/)
+  assert.match(await (await post('scan', img, { AI_SCAN_MODEL: 'broke' })).text(), /欠费/)
+  assert.match(await (await post('check', {}, { AI_BASE_URL: 'http://127.0.0.1:1' })).text(), /连接不到/)
+  assert.equal((await (await post('check', {})).json()).ok, true)
+  assert.equal(config({ AI_BASE_URL: '没有' }).url, 'https://dashscope.aliyuncs.com/compatible-mode/v1')
 })

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { chat, config, scan, UpstreamError } from './providers.js'
+import { chat, config, ping, scan, UpstreamError } from './providers.js'
 
 // Nothing here writes to disk or logs a request body. Reports pass through memory only.
 const MAX = 4_400_000
@@ -30,10 +30,17 @@ function guard(req, env) {
 function explain(e) {
   if (e.name === 'TimeoutError') return json({ error: 'AI 响应超时。' }, 504)
   if (e instanceof UpstreamError) {
-    if (e.status === 401 || e.status === 403) return json({ error: 'AI 服务密钥无效或没有该模型的权限。' }, 502)
-    if (e.status === 402) return json({ error: 'AI 账户余额不足。' }, 502)
-    if (e.status === 429) return json({ error: 'AI 服务繁忙或额度用完，请稍后再试。' }, 503)
+    const tag = `（代码 ${e.status}${e.code ? ' ' + e.code : ''}）`
+    if (e.status === 0) return json({ error: '服务器连接不到 AI 地址，请检查 AI_BASE_URL。' + tag }, 502)
+    if (/arrear/i.test(e.code) || e.status === 402) return json({ error: 'AI 账户欠费或余额不足，请到阿里云充值。' + tag }, 502)
+    if (/quota|FreeTier/i.test(e.code)) return json({ error: 'AI 免费额度已用完或未开通，请到百炼控制台查看。' + tag }, 503)
+    if (e.status === 401) return json({ error: 'AI 密钥不正确，请重新复制 AI_API_KEY。' + tag }, 502)
+    if (e.status === 403) return json({ error: 'AI 密钥没有使用该模型的权限。' + tag }, 502)
+    if (e.status === 404) return json({ error: 'AI 地址或模型名称不正确。' + tag }, 502)
+    if (e.status === 429) return json({ error: 'AI 服务繁忙或额度用完，请稍后再试。' + tag }, 503)
+    return json({ error: (e.status === 400 ? 'AI 服务没有接受这次请求。' : 'AI 服务暂时不可用。') + tag }, 502)
   }
+  if (e.message === 'format') return json({ error: 'AI 返回的内容格式不对，请再试一次。' }, 502)
   if (e.message === 'truncated') return json({ error: '这一页内容太多，未能完整识别。' }, 502)
   return json({ error: 'AI 服务暂时不可用。' }, 502)
 }
@@ -50,7 +57,9 @@ export async function handle(req, env = process.env) {
   const bad = guard(req, env)
   if (bad) return bad
   if (!c.ok) return json({ error: '服务器还没有设置 AI 密钥（AI_API_KEY）。' }, 503)
-  if (path === '/api/check') return json({ ok: true, label: c.label, scan: c.scan, chat: c.chat })
+  if (path === '/api/check') {
+    try { return json({ ok: true, label: c.label, model: await ping(c, AbortSignal.timeout(45_000)) }) } catch (e) { return explain(e) }
+  }
   if (+req.headers.get('content-length') > MAX) return json({ error: '图片过大。' }, 413)
   let b
   try {

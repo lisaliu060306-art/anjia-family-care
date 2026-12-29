@@ -6,11 +6,13 @@ const defaults = {
   openai: { url: '', model: '', label: '自定义模型' },
 }
 
-// Model Studio shows a bare "API Host"; accept that as well as the full address.
+// People paste the API Host in many shapes (bare host, /api/v1, full path). For Alibaba
+// hosts only the host name matters; anything else falls back to the public address.
 const address = (kind, u) => {
   u = u.trim().replace(/\/+$/, '')
-  if (u && !/^https?:\/\//.test(u)) u = 'https://' + u
-  return kind === 'qwen' && /^https:\/\/[^/]+$/.test(u) ? u + '/compatible-mode/v1' : u
+  if (kind !== 'qwen' || !u || /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u)) return u
+  const host = u.match(/([a-z0-9-]+\.)+(aliyuncs|qianwenaiapi)\.com/i)?.[0]
+  return host ? `https://${host}/compatible-mode/v1` : defaults.qwen.url
 }
 
 export function config(env = process.env) {
@@ -19,37 +21,65 @@ export function config(env = process.env) {
   const c = {
     kind, label: d.label,
     key: (env.AI_API_KEY || '').trim(),
-    url: address(kind, env.AI_BASE_URL || d.url),
+    url: address(kind, env.AI_BASE_URL || '') || d.url,
     scan: env.AI_SCAN_MODEL || d.model,
     chat: env.AI_CHAT_MODEL || env.AI_SCAN_MODEL || d.model,
     think: env.AI_CHAT_THINKING === 'true',
   }
+  // Used only when the owner has not pinned a model: some accounts lack access to the newest one.
+  c.spare = kind === 'qwen' && !env.AI_SCAN_MODEL && !env.AI_CHAT_MODEL ? 'qwen3.7-plus' : ''
   c.ok = !!(c.url && c.scan && c.chat && (c.key || kind === 'openai'))
   return c
 }
 
 export class UpstreamError extends Error {
-  constructor(status) { super('upstream ' + status); this.status = status }
+  constructor(status, code = '') { super('upstream ' + status); this.status = status; this.code = code }
 }
 
-async function call(c, path, body, signal) {
+async function once(c, url, path, body, signal) {
   const headers = { 'content-type': 'application/json' }
   if (c.kind === 'anthropic') Object.assign(headers, { 'x-api-key': c.key, 'anthropic-version': '2023-06-01' })
   else if (c.key) headers.authorization = 'Bearer ' + c.key
-  const r = await fetch(c.url + path, { method: 'POST', headers, body: JSON.stringify(body), signal })
-  if (!r.ok) {
-    // Status only: provider error bodies can echo the request, which holds medical data.
-    await r.body?.cancel()
-    throw new UpstreamError(r.status)
+  let r
+  try { r = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal }) } catch (e) {
+    if (signal?.aborted) throw signal.reason
+    throw new UpstreamError(0, 'network')
   }
-  return r
+  if (r.ok) return r
+  // Keep only the short error code. Provider messages can echo the request, which holds medical data.
+  const e = await r.json().catch(() => ({})), code = String(e.error?.code || e.code || e.error?.type || '')
+  throw new UpstreamError(r.status, /^[\w.-]{1,60}$/.test(code) ? code : '')
+}
+
+/** Tries the configured address and model, then the known-good alternatives. */
+async function call(c, path, body, signal) {
+  const urls = [...new Set([c.url, ...(c.kind === 'qwen' && c.url.startsWith('https:') ? [defaults.qwen.url] : [])])]
+  const models = [...new Set([body.model, c.spare].filter(Boolean))]
+  let first
+  for (const model of models) for (const url of urls) {
+    try { return await once(c, url, path, { ...body, model }, signal) } catch (e) {
+      if (!(e instanceof UpstreamError)) throw e
+      first ||= e
+      // Another address or model cannot fix an unpaid bill, a rate limit or an outage.
+      if (/arrear/i.test(e.code) || ![0, 400, 401, 403, 404].includes(e.status)) throw e
+    }
+  }
+  throw first
+}
+
+/** A tiny request with no family data, to prove that key, address and model work. */
+export async function ping(c, signal) {
+  const messages = [{ role: 'user', content: '只回答：好' }]
+  const r = c.kind === 'anthropic' ? await call(c, '/messages', { model: c.chat, max_tokens: 2000, messages }, signal)
+    : await call(c, '/chat/completions', { model: c.chat, messages, ...(c.kind === 'qwen' && { enable_thinking: false }) }, signal)
+  return (await r.json()).model || c.chat
 }
 
 export function parseJson(s) {
   s = String(s || '').replace(/<think>[\s\S]*?<\/think>/g, '')
   const a = s.indexOf('{'), b = s.lastIndexOf('}')
-  if (a < 0 || b <= a) throw Error('no json')
-  return JSON.parse(s.slice(a, b + 1))
+  if (a < 0 || b <= a) throw Error('format')
+  try { return JSON.parse(s.slice(a, b + 1)) } catch { throw Error('format') }
 }
 
 export async function scan(c, { image, mime }, signal) {
@@ -63,7 +93,7 @@ export async function scan(c, { image, mime }, signal) {
     return parseJson(j.content?.filter(b => b.type === 'text').map(b => b.text).join(''))
   }
   const j = await (await call(c, '/chat/completions', {
-    model: c.scan, max_tokens: 8192, temperature: 0,
+    model: c.scan, temperature: 0, ...(c.kind !== 'qwen' && { max_tokens: 8192 }),
     response_format: { type: 'json_object' },
     ...(c.kind === 'qwen' && { enable_thinking: false }),
     messages: [

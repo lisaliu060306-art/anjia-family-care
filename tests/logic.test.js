@@ -20,6 +20,7 @@ test('lab rows in the layouts hospitals print', () => {
 test('a misread arrow never becomes the result', () => {
   const [a, b] = parseItems('血红蛋白 HGB 112 1 130-175 g/L\n白细胞计数 WBC 11.2 t 3595 1079/L')
   assert.equal(a.value, '112'); assert.equal(a.range, '130-175'); assert.ok(a.check)
+  assert.equal(judge(a), '')
   assert.deepEqual([b.value, b.range, b.check], ['11.2', '', '参考区间没有认清'])
 })
 test('ranges and judging', () => {

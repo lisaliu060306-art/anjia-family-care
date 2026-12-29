@@ -19,7 +19,11 @@ export function Install() {
 }
 
 function CloudAI() {
-  const { doc, save, ai } = app(), [s, set] = useState(null), [code, write] = useState(''), [agree, ok] = useState(false), [busy, wait] = useState(false), [error, err] = useState('')
+  const { doc, save, ai } = app(), [s, set] = useState(null), [code, write] = useState(''), [agree, ok] = useState(false), [busy, wait] = useState(false), [error, err] = useState(''), [good, pass] = useState('')
+  async function probe() {
+    wait(true); err(''); pass('')
+    try { pass('连接正常，正在使用 ' + (await check(ai.code)).model + '。') } catch (e) { err(e.message) } finally { wait(false) }
+  }
   useEffect(() => { status().then(set) }, [])
   const who = s?.label || 'AI 服务商'
   async function enable(e) {
@@ -32,7 +36,8 @@ function CloudAI() {
     <b class="row"><I n="Sparkles" />AI 精读与问答</b>
     {ai ? <><p>已开启{s?.scan ? `，识别使用 ${s.scan}，问答使用 ${s.chat}` : ''}。上传和提问时仍可随时改为「仅本机」。</p>
       {s && !s.ready && <Hint warn>{s.offline ? '目前没有网络，会自动使用本机识别和检索。' : 'AI 服务还没有配置好，会自动使用本机识别和检索。'}</Hint>}
-      <B onClick={() => save({ ...doc, ai: undefined }, [], [], () => {})}>关闭 AI</B></>
+      {good && <Hint>{good}</Hint>}{error && <Hint warn>{error}</Hint>}
+      <div class="row wrap"><B c="primary" disabled={busy} onClick={probe}>{busy ? '正在测试…' : '测试 AI 连接'}</B><B disabled={busy} onClick={() => save({ ...doc, ai: undefined }, [], [], () => {})}>关闭 AI</B></div></>
       : !s ? <p>正在检查…</p> : !s.ready ? <Hint>{s.offline ? '连接网络后可以开启。' : '这个网站的服务器还没有配置 AI 密钥和访问码，步骤见项目 README。现在使用本机识别和检索。'}</Hint>
         : <form class="stack" onSubmit={enable}>
           <p>开启后，识别更准，助手也能真正读懂问题。请先了解资料会去哪里：</p>

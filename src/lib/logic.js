@@ -52,7 +52,8 @@ export function parseRange(s) {
 const number = v => /^[+-]?\d+(\.\d+)?$/.test(v = clean(String(v ?? '')).replace(/\s*[↑↓HL]$/, '')) ? +v : NaN
 
 /** Compares a value with the range printed on the same report. '' means inside or unknown. */
-export function judge({ value, range }) {
+export function judge({ value, range, unsure }) {
+  if (unsure) return ''   // half-read by OCR: say nothing until someone has checked it
   const v = number(value), r = parseRange(range)
   if (isNaN(v) || !r) return ''
   if (r.hi != null && (v > r.hi || (r.open && v === r.hi))) return 'high'
@@ -102,7 +103,7 @@ export function parseItems(text) {
     const f = g.f1 || g.f2 || g.f3 || ''
     out.push({ name, code: code === name ? '' : code, value: g.value, unit: g.u1 || g.u2 || '', range: g.range.replace(/\s/g, ''), flag: /[↑H]/.test(f) ? 'high' : /[↓L]/.test(f) ? 'low' : '', ocr: arrow ? '结果后面可能有箭头没认出' : '' })
   }
-  return verify(out).map(({ ocr, ...it }) => ({ ...it, check: ocr || it.check }))
+  return verify(out).map(({ ocr, ...it }) => ({ ...it, check: ocr || it.check, ...(ocr && { unsure: true }) }))
 }
 export const itemsOf = r => r.items || parseItems(r.text)
 export const state = it => it.flag || judge(it)
