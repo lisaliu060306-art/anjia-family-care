@@ -1,6 +1,6 @@
 {
   "framework": "vite",
-  "regions": ["hkg1"],
+  "regions": ["sin1"],
   "functions": { "api/*.js": { "maxDuration": 180 } },
   "headers": [{ "source": "/(.*)", "headers": [
     { "key": "X-Content-Type-Options", "value": "nosniff" },
