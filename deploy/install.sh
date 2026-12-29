@@ -11,7 +11,10 @@ if [ ! -f .env ]; then
   read -rp "网站域名（如 anjia.example.com）： " DOMAIN
   [[ "$DOMAIN" =~ ^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$ ]] || { echo "域名格式不对，不要带 https://"; exit 1; }
   read -rsp "百炼 API Key（输入时不显示，可先留空回车）： " KEY; echo
-  read -rp "百炼专属接口地址，以 /compatible-mode/v1 结尾（没有就回车）： " URL
+  read -rp "百炼 API Host（创建 Key 时一起显示的地址，没有就回车）： " URL
+  if [ -n "$URL" ]; then
+    URL="${URL#http*://}"; URL="https://${URL%%/*}/compatible-mode/v1"
+  fi
   CODE="$(openssl rand -hex 8)"
   (umask 077; printf 'AI_PROVIDER=qwen\nAI_API_KEY=%s\nAI_BASE_URL=%s\nAI_ACCESS_CODE=%s\n' "$KEY" "$URL" "$CODE" > .env)
   printf 'DOMAIN=%s\n' "$DOMAIN" > deploy/.env
