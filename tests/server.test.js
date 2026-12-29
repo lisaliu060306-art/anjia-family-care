@@ -64,7 +64,7 @@ test('falls back to another model, and explains failures by code only', async ()
   globalThis.block = false
   const t = await (await post('scan', img, { AI_SCAN_MODEL: 'gone' })).text(); assert.match(t, /404 model_not_found/); assert.doesNotMatch(t, /private/)
   assert.match(await (await post('scan', img, { AI_SCAN_MODEL: 'broke' })).text(), /欠费/)
-  assert.match(await (await post('check', {}, { AI_BASE_URL: 'http://127.0.0.1:1' })).text(), /连接不到/)
+  assert.match(await (await post('check', {}, { AI_BASE_URL: 'http://127.0.0.1:1' })).text(), /连不上/)
   assert.equal((await (await post('check', {})).json()).ok, true)
   assert.equal(config({ AI_BASE_URL: '没有' }).url, 'https://dashscope.aliyuncs.com/compatible-mode/v1')
 })
