@@ -9,7 +9,7 @@ const tests = {
   ultra: /超声|B超|彩超|多普勒|ultrasound/i,
   path: /病理|活检|免疫组化|组织学|切片|biopsy|pathology/i,
   ct: /(^|[^a-z])CT([^a-z]|$)|computedtomography/i,
-  blood: /血液|血常规|血生化|血清|血浆|白细胞|红细胞|血小板|血糖|血红蛋白|肝功能|肾功能|血脂|生化检验|CBC\b|blood|WBC|platelet/i,
+  blood: /血液|血常规|血型|用血|备血|配血|抗体筛查|凝血|血生化|血清|血浆|白细胞|红细胞|血小板|血糖|血红蛋白|肝功能|肾功能|血脂|生化检验|CBC\b|blood|WBC|platelet/i,
   photo: /症状|皮疹|伤口|皮损|症候|symptom|rash/i,
 }
 
@@ -85,8 +85,39 @@ const ROW = new RegExp(String.raw`^(?:\d{1,2}[.、 ]\s?)?\*?(?<name>[^\d<>≤≥
 // A row OCR read only partly: a known test code and a number, but no usable range.
 const LOOSE = new RegExp(String.raw`^\*?(?<name>[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?) \(?(?<code>[A-Z][A-Za-z0-9#%+\-]{1,9})\)?[ :]+(?<value>${NUM})(?= |$)(?<rest>.*)$`)
 
+// Results that are words or grades: blood typing, antibody screens, hepatitis, urine strips.
+const QUAL = /^(?<name>.*?[\u4e00-\u9fa5a-zA-Z)])\s*(?<value>弱?[阴阳陰陽]性|未检出|未见|[ABO]{1,2}型|(?<= )(?:[1-4]\+|\+\/-|±|\+{1,4}|-))$/
+function wordRows(text, ocr) {
+  const out = []
+  let last = 0
+  for (const raw of clean(text || '').split(/\n+/)) {
+    const l = raw.trim(), seq = +(l.match(/^(\d{1,2})[.、 ]\s*(?=\D)/)?.[1] || 0), body = seq ? l.replace(/^\d{1,2}[.、 ]\s*/, '') : l
+    const g = body.match(QUAL)?.groups
+    const next = seq && last && seq > last && seq - last <= 2 && !/[:：]/.test(body)
+    if (g ? /[:：，。,]|[非不未无呈为示]$/.test(g.name) || g.name.length > 50 : !next) continue
+    if (seq) last = seq
+    let [code, ...rest] = (g ? g.name : body).trim().split(' '), name = rest.join('')
+    if (name.startsWith('(') || (name.match(/[\u4e00-\u9fa5]/g) || []).length < 2) { name = code + name; code = '' }
+    const twin = name.match(/^(.{2,8}?)(.{2,}\(\1\))$/)   // "II细胞抗体筛查(II细胞)": two columns run together
+    if (twin) { code = twin[1]; name = twin[2] }
+    // Look-alikes OCR confuses in fixed laboratory terms.
+    if (ocr) name = name.replace(/AB[0O]O?血型/g, 'ABO血型').replace(/抗体[得箭利科第]查/g, '抗体筛查').replace(/([AB])?抗诛/g, '$1抗原')
+    name = name.replace(/^(.{2,})\1$/, '$1')
+    // A numbered row whose result was not readable stays visible, with the result left blank.
+    const value = g ? g.value.replace('陰', '阴').replace('陽', '阳') : ''
+    const why = !g ? '结果没有认清，请看原件填写' : !ocr || /性|未/.test(value) ? '' : value === '+' ? '请看原件：也可能是 +/-' : '请对照原件核对结果'
+    out.push({ name, code: ocr || code === name ? '' : code, value, unit: '', range: '', flag: '', check: why, ...(why && { unsure: true }) })
+  }
+  return out.filter(i => i.value).length >= 3 ? out : []
+}
+export const positive = it => /^弱?阳性$/.test(it.value) && !/血型|Rh|抗[ABD]\b/i.test(it.name + it.code)
+
 /** Reads lab rows from plain text (local OCR, PDF text, pasted text). */
-export function parseItems(text) {
+export function parseItems(text, ocr = false) {
+  const rows = numberRows(text)
+  return rows.length ? [...rows, ...wordRows(text, ocr).filter(w => w.value && !rows.some(r => r.name === w.name))] : wordRows(text, ocr)
+}
+function numberRows(text) {
   const out = []
   for (const raw of clean(text || '').split(/\n+/)) {
     // OCR often reads an arrow as t, l, 1 or |. Left in place, that "1" would become the result.
@@ -115,7 +146,8 @@ export function analyze(r) {
   const items = itemsOf(r)
   for (const it of items) {
     const calc = judge(it)
-    if (it.flag) flags.push(`原文标记${words[it.flag] || ''} · ${line(it)}`)
+    if (positive(it)) flags.push('阳性结果 · ' + line(it))
+    else if (it.flag) flags.push(`原文标记${words[it.flag] || ''} · ${line(it)}`)
     else if (calc) flags.push(`${calc === 'high' ? '高于' : '低于'}所列区间 · ${line(it)}`)
   }
   let focus = false

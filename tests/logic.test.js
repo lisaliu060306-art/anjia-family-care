@@ -23,6 +23,24 @@ test('a misread arrow never becomes the result', () => {
   assert.equal(judge(a), '')
   assert.deepEqual([b.value, b.range, b.check], ['11.2', '', '参考区间没有认清'])
 })
+test('reports whose results are words, not numbers', () => {
+  const t = `序号 检验项目 结果 单位 参考区间
+1 抗A ABO血型正定型(A抗原) 阴性
+2 抗B ABO血型正定型(B抗原) 4+
+6 自身对照(血型) 自身对照(血型) 阴性
+9 血型 血型 B型
+10 Rh(D) Rh(D)血型结果 陽性
+12 II细胞 抗体筛查(II细胞) 阴性
+14 结果判读 结果判读 阴性
+15 直接抗人球蛋白试验 +/-
+注1:本报告仅对送检标本负责`
+  assert.deepEqual(parseItems(t).map(i => [i.name, i.code, i.value]), [['ABO血型正定型(A抗原)', '抗A', '阴性'], ['ABO血型正定型(B抗原)', '抗B', '4+'], ['自身对照(血型)', '', '阴性'], ['血型', '', 'B型'], ['Rh(D)血型结果', 'Rh(D)', '阳性'], ['抗体筛查(II细胞)', 'II细胞', '阴性'], ['结果判读', '', '阴性'], ['直接抗人球蛋白试验', '', '+/-']])
+  assert.equal(analyze(rec({ text: t })).flags.length, 0)   // Rh positive is not an abnormal mark
+  const o = parseItems(t.replace('+/-', '').replace('B型', 'BA!'), true)
+  assert.deepEqual(o.filter(i => !i.value).map(i => i.name.slice(0, 2)), ['血型', '直接']); assert.ok(o.every(i => i.value || i.check)); assert.ok(o[1].check)
+  assert.deepEqual(parseItems('未见异常\nHER2 阳性\n建议复查'), [])
+  assert.match(analyze(rec({ items: [lab('乙肝表面抗原', '阳性', '', '')] })).flags[0], /阳性结果/)
+})
 test('ranges and judging', () => {
   assert.deepEqual(parseRange('3.5--9.5'), { lo: 3.5, hi: 9.5 })
   assert.equal(judge({ value: '5.0', range: '<5.0' }), 'high'); assert.equal(judge({ value: '5.0', range: '≤5.0' }), '')

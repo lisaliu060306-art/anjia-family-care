@@ -14,7 +14,8 @@ async function image(file) {
     i.src = url; await i.decode()
     const long = Math.max(i.width, i.height)
     // Keep small print legible, but stay within what vision models use.
-    const k = long < 1100 ? Math.min(2, 1350 / long) : Math.min(1, 4000 / long, Math.sqrt(6e6 / (i.width * i.height)))
+    // Screenshots of reports have tiny type, so small pictures are enlarged first.
+    const k = long < 1800 ? Math.min(2.2, 2300 / long) : Math.min(1, 4000 / long, Math.sqrt(6e6 / (i.width * i.height)))
     const c = canvas(i.width * k, i.height * k), x = c.getContext('2d')
     x.fillStyle = 'white'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height)
     return c
@@ -91,7 +92,7 @@ function lines(items) {
 export function merge(pages) {
   const cloud = pages.filter(p => p.cloud), seen = new Set(), pick = k => cloud.map(p => p.cloud[k]).find(Boolean) || ''
   const join = k => [...new Set(cloud.map(p => p.cloud[k]).filter(Boolean))].join('\n')
-  const items = pages.flatMap(p => p.cloud ? p.cloud.items : parseItems(p.text)).filter(i => {
+  const items = pages.flatMap(p => p.cloud ? p.cloud.items : parseItems(p.text, p.ocr)).filter(i => {
     const k = [i.name, i.value, i.unit, i.range].join('|')
     return !seen.has(k) && seen.add(k)
   })
@@ -136,7 +137,7 @@ export async function extract(files, { code, progress, signal }) {
         if ([401, 429, 503, 413].includes(e.status)) cloud = false
       }
     }
-    pages.push({ text: layer || await ocr(await getCanvas(), label) })
+    pages.push(layer ? { text: layer } : { ocr: true, text: await ocr(await getCanvas(), label) })
   }
 
   try {

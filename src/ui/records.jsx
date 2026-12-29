@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar, Empty, I, Med } from '../art.jsx'
-import { analyze, classify, content, dateOf, hospital, itemsOf, parseItems, state, verify, words } from '../lib/logic.js'
+import { analyze, classify, content, dateOf, hospital, itemsOf, parseItems, positive, state, words } from '../lib/logic.js'
 import { extract, pdfDoc, renderPage } from '../lib/reader.js'
 import { original, uid } from '../lib/vault.js'
 import { Actions, app, B, Dialog, download, Field, Hint, Icon, size, today } from './base.jsx'
@@ -106,7 +106,7 @@ function Summary({ r }) {
   if (!a.summary && !a.flags.length) return null
   return <div class="report stack sm">
     {a.summary && <><b class="row"><I n="ScanText" />{a.focus ? '报告要点摘录' : '报告文字摘录'}</b><p class="pre">{a.summary}</p></>}
-    {a.flags.length > 0 && <><b>待核对标记 · {a.flags.length} 项</b>{!items.length ? a.flags.map(s => <p class="flag">{s}</p>) : <p>{items.filter(state).map(i => i.name + words[state(i)]).join('、')}</p>}</>}
+    {a.flags.length > 0 && <><b>待核对标记 · {a.flags.length} 项</b>{!items.length ? a.flags.map(s => <p class="flag">{s}</p>) : <p>{items.filter(i => state(i) || positive(i)).map(i => i.name + (positive(i) ? '阳性' : words[state(i)])).join('、')}</p>}</>}
     <small>自动提取可能出错或遗漏。仅按原文标记及同一行的参考区间提示，请核对原件，不可用于诊断。</small>
   </div>
 }

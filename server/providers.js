@@ -90,7 +90,13 @@ export function parseJson(s) {
   try { return JSON.parse(s.slice(a, b + 1)) } catch { throw Error('format') }
 }
 
-export async function scan(c, { image, mime }, signal) {
+export async function scan(c, page, signal) {
+  try { return await read(c, page, signal) } catch (e) {
+    if (e.message !== 'format') throw e
+    return read(c, page, signal)   // a malformed reply is usually a one-off
+  }
+}
+async function read(c, { image, mime }, signal) {
   const ask = '请转录这一页，按要求输出 JSON。'
   if (c.kind === 'anthropic') {
     const j = await (await call(c, '/messages', {
