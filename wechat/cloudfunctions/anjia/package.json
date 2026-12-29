@@ -1,0 +1,9 @@
+{
+  "name": "anjia",
+  "version": "1.0.0",
+  "description": "安家小程序的 AI 识别与问答",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~3.0.4"
+  }
+}

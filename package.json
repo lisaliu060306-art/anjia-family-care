@@ -11,9 +11,14 @@
     "dev": "npm run assets && vite",
     "build": "npm run assets && vite build && node scripts/build-sw.mjs",
     "start": "node server/index.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "wechat": "node wechat/build.mjs"
   },
   "devDependencies": {
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
+    "assemblyscript": "^0.28.21",
+    "esbuild": "^0.28.2",
     "lucide": "^1.96.0",
     "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",

@@ -1,0 +1,11 @@
+{
+  "description": "安家 · 家庭健康档案",
+  "appid": "touristappid",
+  "projectname": "anjia-family-care",
+  "compileType": "miniprogram",
+  "libVersion": "3.7.12",
+  "miniprogramRoot": "miniprogram/",
+  "cloudfunctionRoot": "cloudfunctions/",
+  "setting": { "es6": true, "enhance": true, "postcss": true, "minified": true, "urlCheck": true, "ignoreUploadUnusedFiles": false },
+  "packOptions": { "ignore": [], "include": [{ "type": "suffix", "value": ".wasm" }] }
+}

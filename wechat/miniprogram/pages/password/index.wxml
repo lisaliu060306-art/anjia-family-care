@@ -1,0 +1,10 @@
+<view class="wrap stack pad">
+  <view class="center" wx:if="{{!create}}"><image class="logo" src="/img/logo.svg" /><view class="h2">解锁家庭健康档案</view></view>
+  <block wx:else><view>第一次保存时，请为家人的档案设置一个密码。恢复备份时需要它。</view><view class="hint warn"><view>密码无法找回，请抄在安全的地方。资料只存在这台手机的微信里，请定期导出加密备份。</view></view></block>
+  <view class="field"><text>档案密码</text><view class="in pw"><input password="{{!see}}" maxlength="256" placeholder="{{create ? '至少 8 个字符' : '输入档案密码'}}" data-k="pw" bindinput="set" bindconfirm="go" /><image class="i22" src="/img/icons/{{see ? 'EyeOff' : 'Eye'}}-d.svg" bindtap="eye" /></view></view>
+  <view class="field" wx:if="{{create}}"><text>再次输入密码</text><view class="in pw"><input password="{{!see}}" maxlength="256" placeholder="再输入一次" data-k="again" bindinput="set" bindconfirm="go" /></view></view>
+  <view class="split"><view class="grow">在这台手机上记住<view class="small">下次打开不用再输密码。手机借给别人前，请先在设置里锁定。</view></view><switch checked="{{keep}}" color="#10816b" bindchange="remember" /></view>
+  <view class="hint warn" wx:if="{{error}}"><view>{{error}}</view></view>
+  <view class="btn primary {{busy ? 'off' : ''}}" bindtap="go"><image class="i18" src="/img/icons/LockKeyhole-w.svg" />{{busy ? (create ? '正在加密…' : '正在解锁…') + percent + '%' : create ? '加密并保存' : '解锁档案'}}</view>
+  <view class="plain link center" wx:if="{{!create}}" bindtap="restore">忘记密码？可以用备份重新开始</view>
+</view>

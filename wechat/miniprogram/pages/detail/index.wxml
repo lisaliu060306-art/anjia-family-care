@@ -1,0 +1,18 @@
+<import src="/parts/labs.wxml" />
+<view class="wrap stack pad" wx:if="{{r}}">
+  <view class="row"><view class="med s" style="background:{{r.bg}}"><image src="{{r.art}}" /></view><view class="grow"><view class="h2">{{r.title}}</view><view class="small">{{r.who}} · {{r.cat}} · {{r.date}}</view></view></view>
+  <view class="row" wx:if="{{r.hospital}}"><image class="i18" src="/img/icons/Hospital-d.svg" />{{r.hospital}}</view>
+  <view class="file" wx:for="{{r.files}}" wx:key="id" data-i="{{index}}" bindtap="file"><image class="i18" src="/img/icons/FileText-d.svg" /><text class="grow">{{item.name}}</text><text class="small">{{item.kb}}</text></view>
+  <view class="hint warn" wx:if="{{r.warnings.length}}"><view wx:for="{{r.warnings}}" wx:key="*this">{{item}}</view></view>
+  <view class="report" wx:if="{{r.summary || r.flags.length}}">
+    <block wx:if="{{r.summary}}"><view class="b row"><image class="i18" src="/img/icons/ScanText-g.svg" />{{r.focus ? '报告要点摘录' : '报告文字摘录'}}</view><view class="pre">{{r.summary}}</view></block>
+    <block wx:if="{{r.flags.length}}"><view class="b">待核对标记 · {{r.flags.length}} 项</view><view wx:if="{{r.marked}}">{{r.marked}}</view><block wx:else><view class="flag" wx:for="{{r.flags}}" wx:key="*this">{{item}}</view></block></block>
+    <view class="small">自动提取可能出错或遗漏。仅按原文标记及同一行的参考区间提示，请核对原件，不可用于诊断。</view>
+  </view>
+  <view wx:if="{{r.items.length}}"><view class="labhead"><text class="b">化验项目 · {{r.items.length}} 项</text><text class="mark" wx:if="{{r.todo}}">{{r.todo}} 项待核对</text></view><template is="lab" wx:for="{{r.items}}" wx:key="index" data="{{it: item}}" /></view>
+  <view class="fold" wx:if="{{r.text}}"><view class="link" bindtap="toggle">{{full ? '收起' : '查看'}}完整报告文字</view><text class="pre" wx:if="{{full}}" selectable user-select>{{r.text}}</text></view>
+  <view class="notes" wx:if="{{r.note}}"><view class="b row"><image class="i18" src="/img/icons/NotebookPen-a.svg" />医生嘱咐与笔记</view><text class="pre" user-select>{{r.note}}</text></view>
+  <view class="plain link" wx:else bindtap="edit"><image class="i16" src="/img/icons/Plus-g.svg" />补充医生嘱咐</view>
+  <view class="plain red" bindtap="remove"><image class="i16" src="/img/icons/Trash2-r.svg" />删除记录</view>
+</view>
+<view class="actions"><view class="btn" bindtap="edit"><image class="i18" src="/img/icons/Pencil-d.svg" />编辑记录</view><view class="btn primary" bindtap="ask"><image class="i18" src="/img/icons/Sparkles-w.svg" />问助手</view></view>

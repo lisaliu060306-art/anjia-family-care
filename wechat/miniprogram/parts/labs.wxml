@@ -1,0 +1,8 @@
+<template name="lab">
+  <view class="lab {{it.check ? 'todo' : ''}}">
+    <view class="labtop"><view class="grow"><text class="labname">{{it.name}}</text><text class="small" wx:if="{{it.code}}"> {{it.code}}</text></view>
+      <text class="mark {{it.st}}" wx:if="{{it.st}}">{{it.word}}</text><text class="mark" wx:if="{{it.check}}">待核对</text></view>
+    <view class="labval"><text class="val {{it.st}}">{{it.value || '—'}}</text><text class="small" wx:if="{{it.unit}}"> {{it.unit}}</text><text class="small ref" wx:if="{{it.range}}">参考 {{it.range}}</text></view>
+    <view class="why" wx:if="{{it.check}}">{{it.check}}</view>
+  </view>
+</template>

@@ -1,0 +1,9 @@
+<view class="wrap stack pad">
+  <view class="field"><text>姓名或称呼</text><input class="in" maxlength="18" placeholder="例如：外婆" value="{{p.name}}" data-k="name" bindinput="set" /></view>
+  <view class="b">选择头像</view>
+  <view class="faces"><view class="pickface {{p.avatar === index ? 'on' : ''}}" wx:for="{{6}}" wx:key="*this" data-i="{{index}}" bindtap="face"><image src="/img/avatar{{index}}.svg" /></view></view>
+  <view class="field"><text>出生年份（选填）</text><input class="in" type="number" maxlength="4" placeholder="例如：1945" value="{{p.birth}}" data-k="birth" bindinput="set" /></view>
+  <view class="small" wx:if="{{editing && used}}">请先移动或删除所有关联的记录，再移除家人。</view>
+  <view class="plain red" wx:if="{{editing && !used && many}}" bindtap="remove">移除家人</view>
+</view>
+<view class="actions"><view class="btn" bindtap="cancel">取消</view><view class="btn primary" bindtap="save">{{editing ? '保存修改' : '添加家人'}}</view></view>

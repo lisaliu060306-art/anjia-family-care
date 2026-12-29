@@ -1,0 +1,25 @@
+<view class="wrap stack pad">
+  <view class="b row"><image class="i18" src="/img/icons/Sparkles-g.svg" />AI 精读与问答</view>
+  <block wx:if="{{ai}}"><view>已开启。上传报告照片时会自动识别，助手也会用 AI 回答。</view><view class="hint" wx:if="{{good}}"><view>{{good}}</view></view><view class="hint warn" wx:if="{{error}}"><view>{{error}}</view></view>
+    <view class="uploads"><view class="btn primary {{busy ? 'off' : ''}}" bindtap="probe">{{busy ? '正在测试…' : '测试 AI 连接'}}</view><view class="btn" bindtap="off">关闭 AI</view></view></block>
+  <block wx:else>
+    <view>开启后，可以自动读出报告内容，助手也能真正读懂问题。请先了解资料会去哪里：</view>
+    <view class="bullets"><view>• 上传报告时，照片会经过本小程序的微信云空间发送给 AI 服务商（默认阿里云通义千问），图上的姓名等信息也会一并发送。识别完会从云空间删除。</view><view>• 提问时，问题、家人的称呼，以及相关记录的文字会发送给 AI。身份证号、手机号会先隐去。</view><view>• AI 服务商如何保留数据，以它的服务条款为准。</view><view>• 档案本身仍然加密保存在这台手机上。</view></view>
+    <view class="row" bindtap="agree"><view class="box {{agreed ? 'on' : ''}}"><image wx:if="{{agreed}}" src="/img/icons/Check-w.svg" /></view><text class="grow">我了解并同意，也征得了家人的同意</text></view>
+    <view class="hint warn" wx:if="{{error}}"><view>{{error}}</view></view>
+    <view class="btn primary {{busy || !agreed ? 'off' : ''}}" bindtap="on"><image class="i18" src="/img/icons/Sparkles-w.svg" />{{busy ? '正在验证…' : '开启 AI'}}</view>
+  </block>
+  <view class="hr" />
+  <view class="b row"><image class="i18" src="/img/icons/ShieldCheck-g.svg" />本机隐私</view>
+  <view>档案加密后只存在这台手机的微信里，不会自动同步到别的手机。</view>
+  <view class="small">{{stats}}</view>
+  <block wx:if="{{stored}}"><view class="split"><view class="grow">在这台手机上记住密码<view class="small">关闭后，每次打开都要输入密码；离开超过 15 分钟也会锁定。</view></view><switch checked="{{keep}}" color="#10816b" bindchange="remember" /></view>
+    <view class="btn" bindtap="lock"><image class="i18" src="/img/icons/LockKeyhole-d.svg" />立即锁定</view></block>
+  <view class="hr" />
+  <view class="b row"><image class="i18" src="/img/icons/HardDrive-g.svg" />加密备份与迁移</view>
+  <view>删除这个小程序、清理微信数据或换手机都会丢失档案。请定期把备份发到「文件传输助手」，再存到电脑上，并保留医院原件。</view>
+  <view class="uploads"><view class="btn primary {{stored && !packing ? '' : 'off'}}" bindtap="backup">{{packing ? '正在打包…' : '导出加密备份'}}</view><view class="btn" bindtap="restore">恢复备份</view></view>
+  <view class="small" wx:if="{{!stored}}">保存第一条记录或家人后即可导出。</view>
+  <view class="hr" />
+  <view class="small">文字、分类和标记都可能有误，数字请以原件为准。系统不判读 CT 原片、病理切片或症状照片，不能替代医师诊疗。归为「症状照片」的图片不会发送给 AI。</view>
+</view>

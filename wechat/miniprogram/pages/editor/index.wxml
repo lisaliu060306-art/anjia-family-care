@@ -1,0 +1,39 @@
+<view class="wrap stack pad">
+  <view class="pair">
+    <view class="field"><text>家人</text><picker range="{{people}}" range-key="name" value="{{ownerAt}}" bindchange="owner"><view class="select">{{people[ownerAt].name}}</view></picker></view>
+    <view class="field" wx:if="{{visit}}"><text>就诊日期</text><picker mode="date" value="{{r.date}}" end="{{today}}" data-k="date" bindchange="set"><view class="select">{{r.date}}</view></picker></view>
+    <view class="field" wx:else><text>检查分类</text><picker range="{{catNames}}" value="{{catAt}}" disabled="{{!!busy}}" bindchange="cat"><view class="select">{{auto ? '自动识别' : catNames[catAt]}}</view></picker></view>
+  </view>
+  <block wx:if="{{!visit}}">
+    <view class="hint tap" wx:if="{{!ai}}" bindtap="settings"><view>开启 AI 后可以自动读出报告内容。现在也能先存照片，再手动填写。<text class="link">去开启</text></view></view>
+    <view class="drop">
+      <block wx:if="{{busy}}"><view class="b">{{busy}}</view><view class="link" bindtap="stop">停止识别，手动填写</view></block>
+      <block wx:else>
+        <view class="big"><view class="btn primary" bindtap="camera"><image class="i18" src="/img/icons/Camera-w.svg" />拍报告</view><view class="btn" bindtap="album"><image class="i18" src="/img/icons/FileText-g.svg" />从相册选</view></view>
+        <view class="link" bindtap="chatFile">从微信聊天里选照片或 PDF</view><view class="small">拍正、拍全、别反光，小字也要清楚 · 单件 ≤ 20 MB</view>
+      </block>
+    </view>
+    <view class="file" wx:for="{{r.files}}" wx:key="id"><image class="i18" src="/img/icons/FileText-d.svg" data-i="{{index}}" bindtap="view" /><text class="grow" data-i="{{index}}" bindtap="view">{{item.name}}</text><image class="i18" src="/img/icons/X-d.svg" data-i="{{index}}" bindtap="drop" aria-role="button" aria-label="移除附件" /></view>
+    <view class="plain link" wx:if="{{r.files.length && ai && !busy}}" bindtap="again"><image class="i16" src="/img/icons/RotateCcw-g.svg" />重新识别原件</view>
+    <view class="hint warn" wx:if="{{r.warnings.length}}"><view wx:for="{{r.warnings}}" wx:key="*this">{{item}}</view></view>
+    <view class="hint" wx:if="{{r.files.length && !busy}}">请点开附件，对照姓名、日期、数字、单位和否定词。未识别出日期时默认今天。影像与照片仅归档，不作解读。</view>
+  </block>
+  <view class="field"><text>{{visit ? '笔记标题（选填）' : '报告名称（选填）'}}</text><input class="in" maxlength="120" placeholder="{{visit ? '如：呼吸科复诊' : catNames[catAt]}}" value="{{r.title}}" data-k="title" bindinput="set" /></view>
+  <view class="field" wx:if="{{!visit}}"><text>检查日期</text><picker mode="date" value="{{r.date}}" end="{{today}}" data-k="date" bindchange="set"><view class="select">{{r.date}}</view></picker></view>
+  <view class="field"><text>医院 / 科室（选填）</text><input class="in" maxlength="120" value="{{r.hospital}}" data-k="hospital" bindinput="set" /></view>
+  <block wx:if="{{!visit && !busy}}">
+    <view wx:if="{{items.length || r.cat === 'blood'}}">
+      <view class="labhead"><text class="b">化验项目 · {{items.length}} 项</text><text class="mark" wx:if="{{todo}}">{{todo}} 项待核对</text></view>
+      <view class="edit {{item.check ? 'todo' : ''}}" wx:for="{{items}}" wx:key="k">
+        <view class="labtop"><input class="in slim grow" placeholder="项目" maxlength="80" value="{{item.name}}" data-i="{{index}}" data-k="name" bindinput="cell" bindblur="settle" /><text class="mark {{item.st}}" wx:if="{{item.st}}">{{item.word}}</text><text class="mark" wx:if="{{item.check}}">待核对</text><image class="i18 x" src="/img/icons/X-d.svg" data-i="{{index}}" bindtap="cut" /></view>
+        <view class="three"><input class="in slim v" placeholder="结果" maxlength="80" value="{{item.value}}" data-i="{{index}}" data-k="value" bindinput="cell" bindblur="settle" /><input class="in slim" placeholder="单位" maxlength="80" value="{{item.unit}}" data-i="{{index}}" data-k="unit" bindinput="cell" bindblur="settle" /><input class="in slim" placeholder="参考区间" maxlength="80" value="{{item.range}}" data-i="{{index}}" data-k="range" bindinput="cell" bindblur="settle" /></view>
+        <view class="why" wx:if="{{item.check}}">{{item.check}}</view>
+      </view>
+      <view class="split"><view class="plain link" bindtap="more"><image class="i16" src="/img/icons/Plus-g.svg" />补一行</view><view class="plain link" wx:if="{{todo}}" bindtap="allGood"><image class="i16" src="/img/icons/Check-g.svg" />已对照原件，全部无误</view></view>
+    </view>
+    <view class="field" wx:if="{{r.conclusion}}"><text>报告结论与建议（原文）</text><textarea class="in area" auto-height maxlength="8000" value="{{r.conclusion}}" data-k="conclusion" bindinput="set" /></view>
+    <view class="field"><text>报告文字</text><textarea class="in area" auto-height maxlength="-1" placeholder="自动识别的文字会显示在这里，也可手动输入或粘贴报告。" value="{{r.text}}" bindinput="words" /></view>
+  </block>
+  <view class="field"><text>{{visit ? '医生说了什么？' : '医生嘱咐与补充说明（选填）'}}</text><textarea class="in area {{visit ? 'tall' : ''}}" auto-height maxlength="20000" placeholder="记下医生的原话、注意事项、复诊安排或想问的问题…" value="{{r.note}}" data-k="note" bindinput="set" /></view>
+</view>
+<view class="actions"><view class="btn" bindtap="cancel">取消</view><view class="btn primary {{busy || saving ? 'off' : ''}}" bindtap="save"><image class="i18" src="/img/icons/Check-w.svg" />{{saving ? '正在加密保存…' : editing ? '保存修改' : visit ? '保存笔记' : '确认归档'}}</view></view>

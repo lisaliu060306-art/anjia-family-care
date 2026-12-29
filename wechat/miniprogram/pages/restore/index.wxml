@@ -1,0 +1,9 @@
+<view class="wrap stack pad">
+  <view class="hint warn"><view>备份将完整替换本机的家人和记录，不会合并。请先导出现有档案。恢复后请使用备份的密码。</view></view>
+  <view>先把 .anjia 备份文件发到微信的「文件传输助手」，再点下面选择它。网页版导出的备份也可以用。</view>
+  <view class="btn" bindtap="choose"><image class="i18" src="/img/icons/FileText-g.svg" />{{name || '选择备份文件'}}</view>
+  <view class="field"><text>导出时的密码</text><view class="in pw"><input password maxlength="256" placeholder="输入备份的密码" bindinput="set" /></view></view>
+  <view class="split"><view class="grow">在这台手机上记住密码</view><switch checked="{{keep}}" color="#10816b" bindchange="remember" /></view>
+  <view class="hint warn" wx:if="{{error}}"><view>{{error}}</view></view>
+</view>
+<view class="actions"><view class="btn" bindtap="cancel">取消</view><view class="btn primary {{busy || !name ? 'off' : ''}}" bindtap="go">{{busy ? '正在恢复… ' + percent + '%' : '恢复档案'}}</view></view>

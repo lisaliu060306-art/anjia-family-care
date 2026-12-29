@@ -146,8 +146,8 @@ export async function scan(c, page, signal) {
     return read(c, page, signal)   // a malformed reply is usually a one-off
   }
 }
-async function read(c, { image, mime }, signal) {
-  const ask = '请转录这一页，按要求输出 JSON。', used = {}
+async function read(c, { image, mime, ask = '请转录这一页，按要求输出 JSON。' }, signal) {
+  const used = {}
   const body = c.kind === 'anthropic' ? {
     model: c.scan, max_tokens: 24000, system: SCAN,
     messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: image } }, { type: 'text', text: ask }] }],
@@ -160,8 +160,10 @@ async function read(c, { image, mime }, signal) {
     ],
   }
   let text = ''
-  for await (const t of stream({ ...c, patience: 45_000 }, body, signal, used)) text += t
-  if (used.cut) throw Error('truncated')
+  try { for await (const t of stream({ ...c, patience: 45_000 }, body, signal, used)) text += t } catch (e) {
+    throw signal?.aborted && text ? Object.assign(Error('late'), { text }) : e   // the caller may still use what arrived
+  }
+  if (used.cut) throw Object.assign(Error('truncated'), { text })
   return parseJson(text)
 }
 

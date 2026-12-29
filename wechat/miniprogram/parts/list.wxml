@@ -1,0 +1,8 @@
+<view class="card list">
+  <view class="record" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="openRecord">
+    <view class="med s" style="background:{{item.bg}}"><image src="{{item.art}}" /></view>
+    <view class="grow"><view class="b">{{item.title}}</view><view class="small">{{item.sub}}</view></view>
+    <view class="end"><view class="small">{{item.date}}</view><view class="flag" wx:if="{{item.flag}}">有标记</view></view>
+  </view>
+  <view class="empty" wx:if="{{!list.length}}"><image src="/img/empty.svg" /><view><view class="b">{{filtered ? '没有找到匹配的记录' : '这里还没有记录'}}</view><view class="small">{{filtered ? '请尝试其他关键词，或调整分类。' : '上传第一份报告，或记下医生的嘱咐。'}}</view></view></view>
+</view>

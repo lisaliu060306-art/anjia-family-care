@@ -1,0 +1,15 @@
+{
+  "pages": ["pages/home/index", "pages/all/index", "pages/chat/index", "pages/detail/index", "pages/editor/index", "pages/person/index", "pages/categories/index", "pages/settings/index", "pages/restore/index", "pages/password/index"],
+  "window": { "navigationBarTitleText": "安家 · 家庭健康档案", "navigationBarBackgroundColor": "#ffffff", "navigationBarTextStyle": "black", "backgroundColor": "#f6f9f8", "backgroundTextStyle": "dark" },
+  "tabBar": {
+    "color": "#526962", "selectedColor": "#10816b", "backgroundColor": "#ffffff", "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "健康档案", "iconPath": "img/icons/tab-home.png", "selectedIconPath": "img/icons/tab-home-on.png" },
+      { "pagePath": "pages/all/index", "text": "全部记录", "iconPath": "img/icons/tab-all.png", "selectedIconPath": "img/icons/tab-all-on.png" },
+      { "pagePath": "pages/chat/index", "text": "AI 助手", "iconPath": "img/icons/tab-chat.png", "selectedIconPath": "img/icons/tab-chat-on.png" }
+    ]
+  },
+  "cloud": true,
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

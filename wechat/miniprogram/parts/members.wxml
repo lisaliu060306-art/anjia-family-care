@@ -1,0 +1,7 @@
+<view class="bar">
+  <scroll-view class="members" scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="member {{item.id === pid ? 'on' : ''}}" wx:for="{{people}}" wx:key="id" data-id="{{item.id}}" bindtap="pick"><image class="face" src="/img/avatar{{item.avatar}}.svg" /><text>{{item.name}}</text></view>
+    <view class="member add" bindtap="addPerson"><image class="i16" src="/img/icons/Plus-d.svg" /><text>添加家人</text></view>
+  </scroll-view>
+  <view class="gear" bindtap="settings" aria-role="button" aria-label="设置与备份"><image class="i22" src="/img/icons/Settings-d.svg" /></view>
+</view>

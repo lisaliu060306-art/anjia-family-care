@@ -1,0 +1,9 @@
+<view class="wrap">
+  <include src="/parts/members.wxml" />
+  <view class="section"><view><text class="h2">{{title}}</text><text class="small"> 共 {{list.length}} 条</text></view></view>
+  <view class="uploads"><view class="btn primary" bindtap="upload"><image class="i18" src="/img/icons/Upload-w.svg" />上传报告</view><view class="btn" bindtap="visit"><image class="i18" src="/img/icons/NotebookPen-g.svg" />写就诊笔记</view></view>
+  <view class="search"><image class="i18" src="/img/icons/Search-m.svg" /><input value="{{q}}" bindinput="type" placeholder="搜索{{p.name}}的报告、日期或嘱咐" confirm-type="search" /></view>
+  <view class="pair"><picker range="{{catNames}}" value="{{catAt}}" bindchange="choose"><view class="select">{{catNames[catAt]}}</view></picker><picker range="{{orders}}" value="{{order}}" bindchange="sort"><view class="select">{{orders[order]}}</view></picker></view>
+  <include src="/parts/list.wxml" />
+  <view class="plain link clear" wx:if="{{filtered}}" bindtap="reset">清除筛选</view>
+</view>

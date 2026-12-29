@@ -1,0 +1,16 @@
+<view class="wrap">
+  <include src="/parts/members.wxml" />
+  <view class="hero">
+    <image class="photo" src="/img/family.jpg" mode="aspectFill" /><view class="veil" />
+    <view class="info">
+      <view class="row"><text class="h1">{{p.name}}的健康档案</text><image class="i16 pen" src="/img/icons/Pencil-d.svg" bindtap="editPerson" /></view>
+      <view class="summary"><view wx:if="{{p.birth}}">{{p.birth}} 年出生</view><view><text class="b">{{reports}}</text> 份检查报告</view><view><text class="b">{{notes}}</text> 篇就诊笔记</view></view>
+      <view class="uploads"><view class="btn primary" bindtap="upload"><image class="i18" src="/img/icons/Upload-w.svg" />上传报告</view><view class="btn" bindtap="visit"><image class="i18" src="/img/icons/NotebookPen-g.svg" />写就诊笔记</view></view>
+    </view>
+  </view>
+  <view class="section"><text class="h2">检查分类</text><view class="plain" bindtap="categories"><image class="i16" src="/img/icons/Settings2-m.svg" />管理分类</view></view>
+  <view class="tiles"><view class="tile card" wx:for="{{tiles}}" wx:key="id" data-id="{{item.id}}" bindtap="category"><view class="med" style="background:{{item.bg}}"><image src="{{item.art}}" /></view><view class="grow"><view class="b">{{item.name}}</view><view class="small">{{item.n}} 份</view></view></view></view>
+  <view class="section"><text class="h2">最近记录</text><view class="plain link" bindtap="all">查看全部<image class="i16" src="/img/icons/ChevronRight-g.svg" /></view></view>
+  <include src="/parts/list.wxml" />
+  <view class="foot"><image class="i16" src="/img/icons/ShieldCheck-m.svg" />仅供家庭资料整理，医疗决定请咨询医生</view>
+</view>

@@ -1,0 +1,6 @@
+<view class="wrap stack pad">
+  <view>新分类适用于所有家人。报告文字包含分类名称时会自动匹配。</view>
+  <view class="row"><input class="in grow" placeholder="例如：心电图" maxlength="14" value="{{n}}" bindinput="type" /><view class="btn primary" bindtap="add"><image class="i18" src="/img/icons/Check-w.svg" />新增</view></view>
+  <view class="split line" wx:for="{{list}}" wx:key="id"><text>{{item.name}}</text><text class="small" wx:if="{{item.used}}">使用中</text><view class="plain red" wx:else data-id="{{item.id}}" bindtap="remove">移除</view></view>
+  <view class="small">内置分类会一直保留。没有关联记录的自定义分类可以移除。</view>
+</view>

@@ -1,4 +1,5 @@
 // Pure functions: no DOM, no network. Covered by tests/logic.test.js.
+// Shared with the WeChat mini program, so no lookbehind: phones before iOS 16.4 cannot parse it.
 export const types = { ct: 'CT 平扫', contrast: '增强 CT', mri: '磁共振 MRI', blood: '血液检查', xray: 'X 光检查', pet: 'PET-CT', ultra: '超声检查', path: '病理检查', photo: '症状照片', other: '其他检查' }
 
 const tests = {
@@ -15,7 +16,7 @@ const tests = {
 
 // Radical look-alikes that PDF text layers use in place of the real character.
 const radicals = { '⺠': '民', '⻓': '长', '⻅': '见', '⻛': '风', '⻢': '马', '⻩': '黄', '⻣': '骨', '⻋': '车', '⻔': '门', '⻚': '页', '⻝': '食', '⻥': '鱼', '⻦': '鸟', '⻬': '齐' }
-export const clean = t => t.normalize('NFKC').replace(/[⺠⻓⻅⻛⻢⻩⻣⻋⻔⻚⻝⻥⻦⻬]/g, c => radicals[c]).replace(/(?<=[\u3400-\u9fff])[ \t]+(?=[\u3400-\u9fff])/g, '').replace(/[ \t]+/g, ' ').replace(/\r/g, '').trim()
+export const clean = t => t.normalize('NFKC').replace(/[⺠⻓⻅⻛⻢⻩⻣⻋⻔⻚⻝⻥⻦⻬]/g, c => radicals[c]).replace(/([\u3400-\u9fff])[ \t]+(?=[\u3400-\u9fff])/g, '$1').replace(/[ \t]+/g, ' ').replace(/\r/g, '').trim()
 
 export function classify(t, custom = {}) {
   const s = clean(t).replace(/[\s_]/g, '')
@@ -86,13 +87,13 @@ const ROW = new RegExp(String.raw`^(?:\d{1,2}[.、 ]\s?)?\*?(?<name>[^\d<>≤≥
 const LOOSE = new RegExp(String.raw`^\*?(?<name>[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?) \(?(?<code>[A-Z][A-Za-z0-9#%+\-]{1,9})\)?[ :]+(?<value>${NUM})(?= |$)(?<rest>.*)$`)
 
 // Results that are words or grades: blood typing, antibody screens, hepatitis, urine strips.
-const QUAL = /^(?<name>.*?[\u4e00-\u9fa5a-zA-Z)])\s*(?<value>弱?[阴阳陰陽]性|未检出|未见|[ABO]{1,2}型|(?<= )(?:[1-4]\+|\+\/-|±|\+{1,4}|-))$/
+const QUAL = /^(?<name>.*?[\u4e00-\u9fa5a-zA-Z)])(?:\s*(?<word>弱?[阴阳陰陽]性|未检出|未见|[ABO]{1,2}型)|\s+(?<grade>[1-4]\+|\+\/-|±|\+{1,4}|-))$/
 function wordRows(text, ocr) {
   const out = []
   let last = 0
   for (const raw of clean(text || '').split(/\n+/)) {
     const l = raw.trim(), seq = +(l.match(/^(\d{1,2})[.、 ]\s*(?=\D)/)?.[1] || 0), body = seq ? l.replace(/^\d{1,2}[.、 ]\s*/, '') : l
-    const g = body.match(QUAL)?.groups
+    const m = body.match(QUAL)?.groups, g = m && { name: m.name, value: m.word || m.grade }
     const next = seq && last && seq > last && seq - last <= 5 && !/[:：]/.test(body)
     if (g ? /[:：，。,]|[非不未无呈为示]$/.test(g.name) || g.name.length > 50 : !next) continue
     if (seq) last = seq
@@ -157,7 +158,7 @@ export function analyze(r) {
     if (/报告医[生师]|审核医[生师]|签名|影像所见|^备注|^报告日期/.test(l)) focus = false
     if (/影像诊断|检查结论|印象|提示:|诊断:|结论:|小结|病理诊断|诊断意见|impression|conclusion|findings/i.test(l)) focus = true
     if (focus || /建议|复查|随访|复诊/.test(l)) key.push(l)
-    if (!items.length && /[↑↓⇧⇩]|(?:^|\s)[HL](?:\s|$)|偏高|偏低|(?<!非)阳性|危急值/.test(l)) flags.push('原文标记 · ' + l)
+    if (!items.length && /[↑↓⇧⇩]|(?:^|\s)[HL](?:\s|$)|偏高|偏低|(?:^|[^非])阳性|危急值/.test(l)) flags.push('原文标记 · ' + l)
   }
   const own = [r.conclusion, r.advice].filter(Boolean).join('\n')
   const picked = key.length ? key : rows.filter(x => !/(住院号|身份证|姓名|出生日期|性别|条码|年龄|医院$|报告时间|联系电话|科室)/.test(x))
@@ -252,7 +253,7 @@ export function answer(input, records, custom = {}) {
 
 /** Strips identifiers that the helper never needs. */
 export const redact = s => String(s || '')
-  .replace(/(?<!\d)\d{17}[\dXx](?!\d)/g, '[身份证号]').replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, '[手机号]')
+  .replace(/(^|\D)\d{17}[\dXx](?!\d)/g, '$1[身份证号]').replace(/(^|\D)1[3-9]\d{9}(?!\d)/g, '$1[手机号]')
   .replace(/((?:姓\s*名|患者|住址|地址|住院号|门诊号|病历号|条码号?|登记号|医保号|联系电话)\s*[:：]\s*)[^\s,，;；]+/g, '$1[已隐去]')
 
 /** [R1] is always rows[0], so numbering stays stable while a conversation goes on. */
