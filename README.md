@@ -63,6 +63,7 @@ docker run -d -p 8787:8787 --env-file .env anjia
 | `AI_PROVIDER` | 默认模型 | 密钥 |
 |---|---|---|
 | `qwen`（默认） | `qwen4-max` | [阿里云百炼](https://help.aliyun.com/zh/model-studio/get-api-key) |
+| `doubao` | `doubao-seed-2-1-pro-260915` | [火山方舟](https://console.volcengine.com/ark)，需先在「开通管理」开通该模型 |
 | `anthropic` | `claude-opus-5-6` | [Claude Console](https://platform.claude.com) |
 | `openai` | 自行填写 | 任何 OpenAI 兼容接口 |
 

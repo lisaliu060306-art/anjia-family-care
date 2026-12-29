@@ -1,7 +1,8 @@
 import { SCAN, chat as chatPrompt } from './prompts.js'
 
 const defaults = {
-  qwen: { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen4-max', label: '通义千问' },
+  qwen: { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen4-max', label: '通义千问', spare: ['qwen3.7-plus'] },
+  doubao: { url: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seed-2-1-pro-260915', label: '豆包', spare: ['doubao-seed-2-2-turbo-261215', 'doubao-seed-2-1-lite-260915', 'doubao-seed-evolving'] },
   anthropic: { url: 'https://api.anthropic.com/v1', model: 'claude-opus-5-6', label: 'Claude' },
   openai: { url: '', model: '', label: '自定义模型' },
 }
@@ -10,27 +11,32 @@ const defaults = {
 // hosts only the host name matters; anything else falls back to the public address.
 const address = (kind, u) => {
   u = u.trim().replace(/\/+$/, '')
+  if (kind === 'doubao') return /^https?:\/\/(127\.0\.0\.1|localhost)[:/]|volces\.com/.test(u) ? u : ''   // ignore a leftover Alibaba address
   if (kind !== 'qwen' || !u || /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u)) return u
   const host = u.match(/([a-z0-9-]+\.)+(aliyuncs|qianwenaiapi)\.com/i)?.[0]
   return host ? `https://${host}/compatible-mode/v1` : defaults.qwen.url
 }
 
 // Copying a key often brings along spaces, quotes, invisible characters or its own name.
-export const tidy = k => String(k || '').replace(/[\s\u00a0\u200b-\u200f\u2028-\u202f\u2060\ufeff"'`“”‘’]/g, '').replace(/^(AI_API_KEY|DASHSCOPE_API_KEY)=/i, '').replace(/^Bearer(?=sk-)/i, '')
+export const tidy = k => String(k || '').replace(/[\s\u00a0\u200b-\u200f\u2028-\u202f\u2060\ufeff"'`“”‘’]/g, '').replace(/^(AI_API_KEY|DASHSCOPE_API_KEY|ARK_API_KEY)=/i, '').replace(/^Bearer(?=sk-)/i, '')
 
 export function config(env = process.env) {
-  const kind = env.AI_PROVIDER || 'qwen', d = defaults[kind]
-  if (!d) throw Error('AI_PROVIDER must be qwen, anthropic or openai')
+  const key = tidy(env.AI_API_KEY)
+  let kind = tidy(env.AI_PROVIDER).toLowerCase() || 'qwen'
+  // Volcengine keys have their own shape, so swapping only the key is enough to switch.
+  if (kind === 'qwen' && /^(ark-|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.test(key)) kind = 'doubao'
+  const d = defaults[kind]
+  if (!d) throw Error('AI_PROVIDER must be qwen, doubao, anthropic or openai')
   const c = {
     kind, label: d.label,
-    key: tidy(env.AI_API_KEY),
+    key,
     url: address(kind, env.AI_BASE_URL || '') || d.url,
     scan: env.AI_SCAN_MODEL || d.model,
     chat: env.AI_CHAT_MODEL || env.AI_SCAN_MODEL || d.model,
     think: env.AI_CHAT_THINKING === 'true',
   }
   // Used only when the owner has not pinned a model: some accounts lack access to the newest one.
-  c.spare = kind === 'qwen' && !env.AI_SCAN_MODEL && !env.AI_CHAT_MODEL ? 'qwen3.7-plus' : ''
+  c.spare = !env.AI_SCAN_MODEL && !env.AI_CHAT_MODEL && d.spare || []
   c.ok = !!(c.url && c.scan && c.chat && (c.key || kind === 'openai'))
   return c
 }
@@ -60,10 +66,18 @@ async function once(c, url, path, body, signal) {
 /** Tries the configured address and model, then the known-good alternatives. */
 async function call(c, path, body, signal) {
   const urls = [...new Set([c.url, ...(c.kind === 'qwen' && c.url.startsWith('https:') ? [defaults.qwen.url] : [])])]
-  const models = [...new Set([body.model, c.spare].filter(Boolean))]
+  const models = [...new Set([body.model, ...c.spare])]
   let first
-  for (const model of models) for (const url of urls) {
+  const { thinking, response_format, ...plain } = body
+  const send = async (url, model) => {
     try { return await once(c, url, path, { ...body, model }, signal) } catch (e) {
+      // Optional settings differ between Doubao models; the prompt alone still asks for JSON.
+      if (c.kind !== 'doubao' || e.status !== 400 || !(thinking || response_format)) throw e
+      return once(c, url, path, { ...plain, model }, signal)
+    }
+  }
+  for (const model of models) for (const url of urls) {
+    try { return await send(url, model) } catch (e) {
       if (!(e instanceof UpstreamError)) throw e
       // An answer from the provider says more than a failed connection.
       if (!first || (!first.status && e.status)) first = e
@@ -75,11 +89,19 @@ async function call(c, path, body, signal) {
   throw first
 }
 
+/** What can be said about the setup without revealing the key or spending anything. */
+export async function health(c) {
+  const key = !c.key ? 'missing' : /[^\x21-\x7e]/.test(c.key) ? 'characters' : /\*{3}|\.{3}/.test(c.key) ? 'masked' : c.key.length < 20 ? 'short' : 'ok'
+  let reach
+  try { const r = await fetch(c.url + '/models', { signal: AbortSignal.timeout(8000) }); await r.body?.cancel(); reach = 'yes' } catch (e) { reach = String(e.cause?.code || e.name || 'no').slice(0, 40) }
+  return { key, reach }
+}
+
 /** A tiny request with no family data, to prove that key, address and model work. */
 export async function ping(c, signal) {
   const messages = [{ role: 'user', content: '只回答：好' }]
   const r = c.kind === 'anthropic' ? await call(c, '/messages', { model: c.chat, max_tokens: 2000, messages }, signal)
-    : await call(c, '/chat/completions', { model: c.chat, messages, ...(c.kind === 'qwen' && { enable_thinking: false }) }, signal)
+    : await call(c, '/chat/completions', { model: c.chat, messages, ...quick(c) }, signal)
   return (await r.json()).model || c.chat
 }
 
@@ -89,6 +111,9 @@ export function parseJson(s) {
   if (a < 0 || b <= a) throw Error('format')
   try { return JSON.parse(s.slice(a, b + 1)) } catch { throw Error('format') }
 }
+
+// Answer straight away instead of reasoning first: transcription needs care, not thought.
+const quick = c => c.kind === 'qwen' ? { enable_thinking: false } : c.kind === 'doubao' ? { thinking: { type: 'disabled' } } : {}
 
 export async function scan(c, page, signal) {
   try { return await read(c, page, signal) } catch (e) {
@@ -107,9 +132,9 @@ async function read(c, { image, mime }, signal) {
     return parseJson(j.content?.filter(b => b.type === 'text').map(b => b.text).join(''))
   }
   const j = await (await call(c, '/chat/completions', {
-    model: c.scan, temperature: 0, ...(c.kind !== 'qwen' && { max_tokens: 8192 }),
+    model: c.scan, temperature: 0, ...(c.kind !== 'qwen' && { max_tokens: c.kind === 'doubao' ? 16384 : 8192 }),
     response_format: { type: 'json_object' },
-    ...(c.kind === 'qwen' && { enable_thinking: false }),
+    ...quick(c),
     messages: [
       { role: 'system', content: SCAN },
       { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:${mime};base64,${image}` } }, { type: 'text', text: ask }] },
@@ -128,7 +153,7 @@ export async function* chat(c, { question, person, today, history, context }, si
     ? await call(c, '/messages', { model: c.chat, max_tokens: 12000, system, messages, stream: true }, signal)
     : await call(c, '/chat/completions', {
       model: c.chat, max_tokens: 4096, temperature: 0.2, stream: true,
-      ...(c.kind === 'qwen' && { enable_thinking: c.think }),
+      ...(c.think ? {} : quick(c)),
       messages: [{ role: 'system', content: system }, ...messages],
     }, signal)
   let ended = false

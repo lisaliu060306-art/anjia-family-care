@@ -7,8 +7,11 @@ import { config, tidy } from '../server/providers.js'
 const seen = []
 const up = createServer(async (q, s) => {
   let b = ''; for await (const c of q) b += c
+  if (q.method === 'GET') return s.writeHead(401).end()
   b = JSON.parse(b); seen.push({ url: q.url, headers: q.headers, body: b })
   if (b.model === 'gone' || (globalThis.block && b.model === 'qwen4-max')) return s.writeHead(404).end('{"error":{"code":"model_not_found","message":"private text"}}')
+  if (globalThis.strict && (b.thinking || b.response_format)) return s.writeHead(400).end('{"error":{"code":"InvalidParameter"}}')
+  if (b.model === 'closed') return s.writeHead(404).end('{"error":{"code":"ModelNotOpen"}}')
   if (b.model === 'broke') return s.writeHead(400).end('{"error":{"code":"Arrearage"}}')
   if (b.model === 'bad') return s.writeHead(401).end('secret detail')
   const ant = q.url === '/messages', out = '{"category":"blood","items":[]}'
@@ -70,4 +73,20 @@ test('bad keys are named as such; harmless clutter is cleaned', async () => {
   assert.match(await (await post('check', {}, { AI_API_KEY: '你的阿里云密钥' })).text(), /中文或特殊字符/)
   assert.match(await (await post('check', {}, { AI_API_KEY: 'sk-ab****cd' })).text(), /星号/)
   assert.match(await (await post('check', {}, { AI_BASE_URL: 'http://127.0.0.1:1' })).text(), /ECONNREFUSED|bad port|network/)
+})
+test('doubao: chosen by name or by the shape of its key', async () => {
+  const k = '0f0e0d0c-1111-2222-3333-444455556666'
+  assert.equal(config({ AI_API_KEY: k }).kind, 'doubao'); assert.equal(config({ AI_API_KEY: 'sk-1' }).kind, 'qwen')
+  assert.equal(config({ AI_PROVIDER: 'doubao', AI_BASE_URL: 'https://ws.cn-beijing.maas.aliyuncs.com' }).url, 'https://ark.cn-beijing.volces.com/api/v3')
+  const o = { AI_PROVIDER: 'doubao', AI_API_KEY: k }
+  assert.equal((await (await post('scan', img, o)).json()).category, 'blood')
+  assert.equal(seen.at(-1).body.model, 'doubao-seed-2-1-pro-260915'); assert.deepEqual(seen.at(-1).body.thinking, { type: 'disabled' }); assert.ok(!('enable_thinking' in seen.at(-1).body))
+  assert.equal(await (await post('chat', talk, o)).text(), '血红蛋白')
+  globalThis.strict = true; assert.equal((await post('scan', img, o)).status, 200); globalThis.strict = false
+  assert.match(await (await post('scan', img, { ...o, AI_SCAN_MODEL: 'closed' })).text(), /开通/)
+})
+test('status shows health, never the key', async () => {
+  const get = async o => (await handle(new Request('http://x/api/status'), { ...env, ...o })).text()
+  const t = await get({ AI_API_KEY: 'sk-abcdefghijklmnopqrstuv' }); assert.match(t, /"key":"ok","reach":"yes"/); assert.doesNotMatch(t, /abcdef/)
+  assert.match(await get({ AI_API_KEY: 'sk-密钥' }), /characters/)
 })
