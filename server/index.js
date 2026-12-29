@@ -18,6 +18,7 @@ createServer(async (req, res) => {
     if (!f.startsWith(root) || !(await stat(f)).isFile()) throw 0
     res.writeHead(200, {
       'content-type': types[extname(f)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+      'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp',   // lets OCR use several CPU cores
       'cache-control': p.startsWith('/assets/') ? 'public,max-age=31536000,immutable' : 'no-cache',
       'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'",
     })

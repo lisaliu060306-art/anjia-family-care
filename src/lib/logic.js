@@ -9,7 +9,7 @@ const tests = {
   ultra: /超声|B超|彩超|多普勒|ultrasound/i,
   path: /病理|活检|免疫组化|组织学|切片|biopsy|pathology/i,
   ct: /(^|[^a-z])CT([^a-z]|$)|computedtomography/i,
-  blood: /血液|血常规|血型|用血|备血|配血|抗体筛查|凝血|血生化|血清|血浆|白细胞|红细胞|血小板|血糖|血红蛋白|肝功能|肾功能|血脂|生化检验|CBC\b|blood|WBC|platelet/i,
+  blood: /标本[种类型]{2}:?(?:全血|血清|血浆|静脉血|血)|肝炎病毒|病毒筛查|梅毒|肿瘤标志|血液|血常规|血型|用血|备血|配血|抗体筛查|凝血|血生化|血清|血浆|白细胞|红细胞|血小板|血糖|血红蛋白|肝功能|肾功能|血脂|生化检验|CBC\b|blood|WBC|platelet/i,
   photo: /症状|皮疹|伤口|皮损|症候|symptom|rash/i,
 }
 
@@ -49,7 +49,7 @@ export function parseRange(s) {
   if ((m = s.match(/^(?:>=?|≥|大于)(\d+(?:\.\d+)?)/))) return { lo: +m[1], open: !/^(>=|≥)/.test(s) }
   return null
 }
-const number = v => /^[+-]?\d+(\.\d+)?$/.test(v = clean(String(v ?? '')).replace(/\s*[↑↓HL]$/, '')) ? +v : NaN
+const number = v => /^[+-]?\d+(\.\d+)?$/.test(v = clean(String(v ?? '')).replace(/\s*[(（]?弱?[阴阳]性.*$/, '').replace(/\s*[↑↓HL]$/, '')) ? +v : NaN
 
 /** Compares a value with the range printed on the same report. '' means inside or unknown. */
 export function judge({ value, range, unsure }) {
@@ -110,7 +110,7 @@ function wordRows(text, ocr) {
   }
   return out.filter(i => i.value).length >= 3 ? out : []
 }
-export const positive = it => /^弱?阳性$/.test(it.value) && !/血型|Rh|抗[ABD]\b/i.test(it.name + it.code)
+export const positive = it => /阳性/.test(it.value) && !/非阳性/.test(it.value) && !/血型|Rh|抗[ABD]\b/i.test(it.name + it.code)
 
 /** Reads lab rows from plain text (local OCR, PDF text, pasted text). */
 export function parseItems(text, ocr = false) {

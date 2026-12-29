@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     base: './',   // works at a domain root and under a GitHub Pages sub-path
     build: { target: 'es2022' },
+    worker: { format: 'es' },
     plugins: [{
       name: 'anjia-api',
       configureServer(s) { s.middlewares.use((req, res, next) => req.url.startsWith('/api/') ? toNode(req, res) : next()) },
