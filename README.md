@@ -56,7 +56,7 @@ docker run -d -p 8787:8787 --env-file .env anjia
 ```
 必须通过 HTTPS 访问（`localhost` 除外），否则浏览器不允许加密。放在 Nginx 等反向代理后面时，设置 `TRUST_PROXY=true`，并让代理用真实地址覆盖 `X-Real-IP`、用原域名覆盖 `X-Forwarded-Host`。
 
-GitHub Pages 只能放静态文件，AI 功能在那里不可用。
+**GitHub Pages（免费，无 AI）**：本机识别、档案检索、加密保存和备份都可用；AI 需要能运行服务器的地方，例如 Vercel 免费版。更新页面：`npm run build` 后把 `dist` 发布到 `gh-pages` 分支。
 
 ## 选择模型
 
