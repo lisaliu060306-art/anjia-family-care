@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { handle } from '../server/core.js'
-import { config } from '../server/providers.js'
+import { config, tidy } from '../server/providers.js'
 
 const seen = []
 const up = createServer(async (q, s) => {
@@ -64,4 +64,10 @@ test('falls back to another model, and explains failures by code only', async ()
   assert.match(await (await post('check', {}, { AI_BASE_URL: 'http://127.0.0.1:1' })).text(), /连接不到/)
   assert.equal((await (await post('check', {})).json()).ok, true)
   assert.equal(config({ AI_BASE_URL: '没有' }).url, 'https://dashscope.aliyuncs.com/compatible-mode/v1')
+})
+test('bad keys are named as such; harmless clutter is cleaned', async () => {
+  assert.equal(tidy(' "AI_API_KEY=sk-a\u200bb1"\n'), 'sk-ab1')
+  assert.match(await (await post('check', {}, { AI_API_KEY: '你的阿里云密钥' })).text(), /中文或特殊字符/)
+  assert.match(await (await post('check', {}, { AI_API_KEY: 'sk-ab****cd' })).text(), /星号/)
+  assert.match(await (await post('check', {}, { AI_BASE_URL: 'http://127.0.0.1:1' })).text(), /ECONNREFUSED|bad port|network/)
 })

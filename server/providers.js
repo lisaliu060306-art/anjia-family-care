@@ -15,12 +15,15 @@ const address = (kind, u) => {
   return host ? `https://${host}/compatible-mode/v1` : defaults.qwen.url
 }
 
+// Copying a key often brings along spaces, quotes, invisible characters or its own name.
+export const tidy = k => String(k || '').replace(/[\s\u00a0\u200b-\u200f\u2028-\u202f\u2060\ufeff"'`“”‘’]/g, '').replace(/^(AI_API_KEY|DASHSCOPE_API_KEY)=/i, '').replace(/^Bearer(?=sk-)/i, '')
+
 export function config(env = process.env) {
   const kind = env.AI_PROVIDER || 'qwen', d = defaults[kind]
   if (!d) throw Error('AI_PROVIDER must be qwen, anthropic or openai')
   const c = {
     kind, label: d.label,
-    key: (env.AI_API_KEY || '').trim(),
+    key: tidy(env.AI_API_KEY),
     url: address(kind, env.AI_BASE_URL || '') || d.url,
     scan: env.AI_SCAN_MODEL || d.model,
     chat: env.AI_CHAT_MODEL || env.AI_SCAN_MODEL || d.model,
@@ -37,13 +40,16 @@ export class UpstreamError extends Error {
 }
 
 async function once(c, url, path, body, signal) {
+  if (/[^\x21-\x7e]/.test(c.key)) throw new UpstreamError(0, 'key-characters')
+  if (/\*{3}|\.{3}/.test(c.key)) throw new UpstreamError(0, 'key-masked')
   const headers = { 'content-type': 'application/json' }
   if (c.kind === 'anthropic') Object.assign(headers, { 'x-api-key': c.key, 'anthropic-version': '2023-06-01' })
   else if (c.key) headers.authorization = 'Bearer ' + c.key
   let r
   try { r = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal }) } catch (e) {
     if (signal?.aborted) throw signal.reason
-    throw new UpstreamError(0, 'network')
+    const why = e.cause?.code || e.cause?.name || ''
+    throw new UpstreamError(0, /^\w{1,40}$/.test(why) ? why : 'network')
   }
   if (r.ok) return r
   // Keep only the short error code. Provider messages can echo the request, which holds medical data.
@@ -59,7 +65,9 @@ async function call(c, path, body, signal) {
   for (const model of models) for (const url of urls) {
     try { return await once(c, url, path, { ...body, model }, signal) } catch (e) {
       if (!(e instanceof UpstreamError)) throw e
-      first ||= e
+      // An answer from the provider says more than a failed connection.
+      if (!first || (!first.status && e.status)) first = e
+      if (e.code.startsWith('key-')) throw e
       // Another address or model cannot fix an unpaid bill, a rate limit or an outage.
       if (/arrear/i.test(e.code) || ![0, 400, 401, 403, 404].includes(e.status)) throw e
     }

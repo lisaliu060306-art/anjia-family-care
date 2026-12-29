@@ -31,6 +31,8 @@ function explain(e) {
   if (e.name === 'TimeoutError') return json({ error: 'AI 响应超时。' }, 504)
   if (e instanceof UpstreamError) {
     const tag = `（代码 ${e.status}${e.code ? ' ' + e.code : ''}）`
+    if (e.code === 'key-characters') return json({ error: 'Vercel 里的 AI_API_KEY 含有中文或特殊字符，不是完整的密钥。请重新粘贴以 sk- 开头的密钥，再重新部署。' }, 502)
+    if (e.code === 'key-masked') return json({ error: 'Vercel 里的 AI_API_KEY 是打了星号的隐藏版本，不能使用。请在百炼新建一个密钥并立即完整复制，再重新部署。' }, 502)
     if (e.status === 0) return json({ error: '服务器连接不到 AI 地址，请检查 AI_BASE_URL。' + tag }, 502)
     if (/arrear/i.test(e.code) || e.status === 402) return json({ error: 'AI 账户欠费或余额不足，请到阿里云充值。' + tag }, 502)
     if (/quota|FreeTier/i.test(e.code)) return json({ error: 'AI 免费额度已用完或未开通，请到百炼控制台查看。' + tag }, 503)
