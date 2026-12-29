@@ -48,7 +48,7 @@ async function once(c, url, path, body, signal) {
   let r
   try { r = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal }) } catch (e) {
     if (signal?.aborted) throw signal.reason
-    const why = e.cause?.code || e.cause?.name || ''
+    const why = e.cause?.code || ''
     throw new UpstreamError(0, /^\w{1,40}$/.test(why) ? why : 'network')
   }
   if (r.ok) return r
