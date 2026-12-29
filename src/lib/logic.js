@@ -93,7 +93,7 @@ function wordRows(text, ocr) {
   for (const raw of clean(text || '').split(/\n+/)) {
     const l = raw.trim(), seq = +(l.match(/^(\d{1,2})[.、 ]\s*(?=\D)/)?.[1] || 0), body = seq ? l.replace(/^\d{1,2}[.、 ]\s*/, '') : l
     const g = body.match(QUAL)?.groups
-    const next = seq && last && seq > last && seq - last <= 2 && !/[:：]/.test(body)
+    const next = seq && last && seq > last && seq - last <= 5 && !/[:：]/.test(body)
     if (g ? /[:：，。,]|[非不未无呈为示]$/.test(g.name) || g.name.length > 50 : !next) continue
     if (seq) last = seq
     let [code, ...rest] = (g ? g.name : body).trim().split(' '), name = rest.join('')
