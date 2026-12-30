@@ -81,19 +81,21 @@ export function verify(items, source = '') {
 
 const UNIT = String.raw`(?:(?:[x×*]?\s?10\^?\d{1,2}\/[a-zA-Zμµ]+)|[a-zA-Zμµ%‰][a-zA-Zμµ%\/·^*×0-9.]*)`
 const NUM = String.raw`[<>≤≥]?\d+(?:\.\d+)?`, RANGE = String.raw`\d+(?:\.\d+)?\s?(?:--?|~|至|—|–)\s?\d+(?:\.\d+)?|[<>≤≥]\s?\d+(?:\.\d+)?`
-const ROW = new RegExp(String.raw`^(?:\d{1,2}[.、 ]\s?)?\*?(?<name>[^\d<>≤≥:]*[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?)[ :]+(?<value>${NUM})\s?(?<f1>[↑↓]|[HL](?= ))?\s?(?<u1>${UNIT})?\s?(?<f2>[↑↓]|[HL](?= ))?\s+[\[(]?(?<range>${RANGE})[\])]?\s?(?<u2>${UNIT})?\s?(?<f3>[↑↓HL])?$`)
+// Numbered groups only: WeChat's compiler breaks on named ones.
+const named = (names, m) => m && Object.fromEntries(names.map((n, i) => [n, m[i + 1]]))
+const ROW = new RegExp(String.raw`^(?:\d{1,2}[.、 ]\s?)?\*?([^\d<>≤≥:]*[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?)[ :]+(${NUM})\s?([↑↓]|[HL](?= ))?\s?(${UNIT})?\s?([↑↓]|[HL](?= ))?\s+[\[(]?(${RANGE})[\])]?\s?(${UNIT})?\s?([↑↓HL])?$`)
 
 // A row OCR read only partly: a known test code and a number, but no usable range.
-const LOOSE = new RegExp(String.raw`^\*?(?<name>[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?) \(?(?<code>[A-Z][A-Za-z0-9#%+\-]{1,9})\)?[ :]+(?<value>${NUM})(?= |$)(?<rest>.*)$`)
+const LOOSE = new RegExp(String.raw`^\*?([\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?) \(?([A-Z][A-Za-z0-9#%+\-]{1,9})\)?[ :]+(${NUM})(?= |$)(.*)$`)
 
 // Results that are words or grades: blood typing, antibody screens, hepatitis, urine strips.
-const QUAL = /^(?<name>.*?[\u4e00-\u9fa5a-zA-Z)])(?:\s*(?<word>弱?[阴阳陰陽]性|未检出|未见|[ABO]{1,2}型)|\s+(?<grade>[1-4]\+|\+\/-|±|\+{1,4}|-))$/
+const QUAL = /^(.*?[\u4e00-\u9fa5a-zA-Z)])(?:\s*(弱?[阴阳陰陽]性|未检出|未见|[ABO]{1,2}型)|\s+([1-4]\+|\+\/-|±|\+{1,4}|-))$/
 function wordRows(text, ocr) {
   const out = []
   let last = 0
   for (const raw of clean(text || '').split(/\n+/)) {
     const l = raw.trim(), seq = +(l.match(/^(\d{1,2})[.、 ]\s*(?=\D)/)?.[1] || 0), body = seq ? l.replace(/^\d{1,2}[.、 ]\s*/, '') : l
-    const m = body.match(QUAL)?.groups, g = m && { name: m.name, value: m.word || m.grade }
+    const m = body.match(QUAL), g = m && { name: m[1], value: m[2] || m[3] }
     const next = seq && last && seq > last && seq - last <= 5 && !/[:：]/.test(body)
     if (g ? /[:：，。,]|[非不未无呈为示]$/.test(g.name) || g.name.length > 50 : !next) continue
     if (seq) last = seq
@@ -123,9 +125,9 @@ function numberRows(text) {
   for (const raw of clean(text || '').split(/\n+/)) {
     // OCR often reads an arrow as t, l, 1 or |. Left in place, that "1" would become the result.
     const row = raw.trim().replace(/( \d+(?:\.\d+)?) [tTlIJ1!|] (?=[\[(]?\d+(?:\.\d+)?(?:-|~| |$))/, '$1 ? '), arrow = / \? /.test(row)
-    const g = row.replace(' ? ', ' ').match(ROW)?.groups
+    const g = named(['name', 'value', 'f1', 'u1', 'f2', 'range', 'u2', 'f3'], row.replace(' ? ', ' ').match(ROW))
     if (!g || / \d+(\.\d+)?$/.test(g.name)) {
-      const l = row.match(LOOSE)?.groups
+      const l = named(['name', 'code', 'value', 'rest'], row.match(LOOSE))
       if (l && /\d/.test(l.rest) && !/日期|时间|电话|编号/.test(l.name)) out.push({ name: l.name.trim(), code: l.code, value: l.value, unit: '', range: '', flag: '', ocr: '参考区间没有认清' })
       continue
     }

@@ -39,7 +39,7 @@ test('encryption with wasm matches the website', async () => { assert.ok(await C
 test('key derivation with wasm matches the website', async () => { await kdf('家庭密码 2026'); await kdf('x'.repeat(90)) })
 test('text conversion', () => { const s = '安家 é 😀\n123'; assert.deepEqual(Buffer.from(C.utf8(s)), Buffer.from(s)); assert.equal(C.text(Buffer.from(s)), s) })
 test('no syntax that older phones reject', () => {
-  for (const f of ['crypto.js', 'logic.js']) assert.doesNotMatch(readFileSync(`${tmp}/${f}`, 'utf8'), /\(\?<[=!]|\?\?=|\|\|=/)
+  for (const f of ['crypto.js', 'logic.js']) assert.doesNotMatch(readFileSync(`${tmp}/${f}`, 'utf8'), /\(\?<|\?\?=|\|\|=/)
 })
 
 // ---- cloud function

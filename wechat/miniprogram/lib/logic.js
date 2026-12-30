@@ -120,16 +120,17 @@ function verify(items, source = "") {
 var UNIT = String.raw`(?:(?:[x×*]?\s?10\^?\d{1,2}\/[a-zA-Zμµ]+)|[a-zA-Zμµ%‰][a-zA-Zμµ%\/·^*×0-9.]*)`;
 var NUM = String.raw`[<>≤≥]?\d+(?:\.\d+)?`;
 var RANGE = String.raw`\d+(?:\.\d+)?\s?(?:--?|~|至|—|–)\s?\d+(?:\.\d+)?|[<>≤≥]\s?\d+(?:\.\d+)?`;
-var ROW = new RegExp(String.raw`^(?:\d{1,2}[.、 ]\s?)?\*?(?<name>[^\d<>≤≥:]*[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?)[ :]+(?<value>${NUM})\s?(?<f1>[↑↓]|[HL](?= ))?\s?(?<u1>${UNIT})?\s?(?<f2>[↑↓]|[HL](?= ))?\s+[\[(]?(?<range>${RANGE})[\])]?\s?(?<u2>${UNIT})?\s?(?<f3>[↑↓HL])?$`);
-var LOOSE = new RegExp(String.raw`^\*?(?<name>[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?) \(?(?<code>[A-Z][A-Za-z0-9#%+\-]{1,9})\)?[ :]+(?<value>${NUM})(?= |$)(?<rest>.*)$`);
-var QUAL = /^(?<name>.*?[\u4e00-\u9fa5a-zA-Z)])(?:\s*(?<word>弱?[阴阳陰陽]性|未检出|未见|[ABO]{1,2}型)|\s+(?<grade>[1-4]\+|\+\/-|±|\+{1,4}|-))$/;
+var named = (names, m) => m && Object.fromEntries(names.map((n, i) => [n, m[i + 1]]));
+var ROW = new RegExp(String.raw`^(?:\d{1,2}[.、 ]\s?)?\*?([^\d<>≤≥:]*[\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?)[ :]+(${NUM})\s?([↑↓]|[HL](?= ))?\s?(${UNIT})?\s?([↑↓]|[HL](?= ))?\s+[\[(]?(${RANGE})[\])]?\s?(${UNIT})?\s?([↑↓HL])?$`);
+var LOOSE = new RegExp(String.raw`^\*?([\u4e00-\u9fa5a-zA-Z][^<>≤≥:]*?) \(?([A-Z][A-Za-z0-9#%+\-]{1,9})\)?[ :]+(${NUM})(?= |$)(.*)$`);
+var QUAL = /^(.*?[\u4e00-\u9fa5a-zA-Z)])(?:\s*(弱?[阴阳陰陽]性|未检出|未见|[ABO]{1,2}型)|\s+([1-4]\+|\+\/-|±|\+{1,4}|-))$/;
 function wordRows(text, ocr) {
-  var _a, _b;
+  var _a;
   const out = [];
   let last = 0;
   for (const raw of clean(text || "").split(/\n+/)) {
     const l = raw.trim(), seq = +(((_a = l.match(/^(\d{1,2})[.、 ]\s*(?=\D)/)) == null ? void 0 : _a[1]) || 0), body = seq ? l.replace(/^\d{1,2}[.、 ]\s*/, "") : l;
-    const m = (_b = body.match(QUAL)) == null ? void 0 : _b.groups, g = m && { name: m.name, value: m.word || m.grade };
+    const m = body.match(QUAL), g = m && { name: m[1], value: m[2] || m[3] };
     const next = seq && last && seq > last && seq - last <= 5 && !/[:：]/.test(body);
     if (g ? /[:：，。,]|[非不未无呈为示]$/.test(g.name) || g.name.length > 50 : !next) continue;
     if (seq) last = seq;
@@ -157,18 +158,18 @@ function parseItems(text, ocr = false) {
   return rows.length ? [...rows, ...wordRows(text, ocr).filter((w) => w.value && !rows.some((r) => r.name === w.name))] : wordRows(text, ocr);
 }
 function numberRows(text) {
-  var _a, _b, _c;
+  var _a;
   const out = [];
   for (const raw of clean(text || "").split(/\n+/)) {
     const row = raw.trim().replace(/( \d+(?:\.\d+)?) [tTlIJ1!|] (?=[\[(]?\d+(?:\.\d+)?(?:-|~| |$))/, "$1 ? "), arrow = / \? /.test(row);
-    const g = (_a = row.replace(" ? ", " ").match(ROW)) == null ? void 0 : _a.groups;
+    const g = named(["name", "value", "f1", "u1", "f2", "range", "u2", "f3"], row.replace(" ? ", " ").match(ROW));
     if (!g || / \d+(\.\d+)?$/.test(g.name)) {
-      const l = (_b = row.match(LOOSE)) == null ? void 0 : _b.groups;
+      const l = named(["name", "code", "value", "rest"], row.match(LOOSE));
       if (l && /\d/.test(l.rest) && !/日期|时间|电话|编号/.test(l.name)) out.push({ name: l.name.trim(), code: l.code, value: l.value, unit: "", range: "", flag: "", ocr: "参考区间没有认清" });
       continue;
     }
     if (g.name.length > 40 || /日期|时间|年龄|电话|页|床号|编号/.test(g.name) || g.u1 && g.u2 && g.u1 !== g.u2) continue;
-    const code = ((_c = g.name.match(/(?:^|[\s(])([A-Z][A-Za-z0-9#%+\-]{0,9})\)?$/)) == null ? void 0 : _c[1]) || "";
+    const code = ((_a = g.name.match(/(?:^|[\s(])([A-Z][A-Za-z0-9#%+\-]{0,9})\)?$/)) == null ? void 0 : _a[1]) || "";
     const name = (code ? g.name.replace(/[\s(]*[A-Za-z0-9#%+\-]+\)?$/, "") : g.name).trim() || code;
     const f = g.f1 || g.f2 || g.f3 || "";
     out.push({ name, code: code === name ? "" : code, value: g.value, unit: g.u1 || g.u2 || "", range: g.range.replace(/\s/g, ""), flag: /[↑H]/.test(f) ? "high" : /[↓L]/.test(f) ? "low" : "", ocr: arrow ? "结果后面可能有箭头没认出" : "" });
