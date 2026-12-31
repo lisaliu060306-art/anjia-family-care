@@ -1,4 +1,5 @@
-import { SCAN, chat as chatPrompt } from './prompts.js'
+import { UpstreamError, chatBody, parseJson, pingBody, scanBody } from './requests.js'
+export { UpstreamError, parseJson }
 
 const defaults = {
   qwen: { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen4-max', label: '通义千问', spare: ['qwen3.7-plus'] },
@@ -39,10 +40,6 @@ export function config(env = process.env) {
   c.spare = !env.AI_SCAN_MODEL && !env.AI_CHAT_MODEL && d.spare || []
   c.ok = !!(c.url && c.scan && c.chat && (c.key || kind === 'openai'))
   return c
-}
-
-export class UpstreamError extends Error {
-  constructor(status, code = '') { super('upstream ' + status); this.status = status; this.code = code }
 }
 
 async function once(c, url, path, body, signal) {
@@ -126,19 +123,9 @@ export async function health(c) {
 /** A tiny request with no family data, to prove that key, address and model work. */
 export async function ping(c, signal) {
   const used = {}
-  for await (const _ of stream(c, { model: c.chat, ...(c.kind === 'anthropic' && { max_tokens: 2000 }), messages: [{ role: 'user', content: '只回答：好' }], ...quick(c) }, signal, used)) ;
+  for await (const _ of stream(c, pingBody(c), signal, used)) ;
   return used.model
 }
-
-export function parseJson(s) {
-  s = String(s || '').replace(/<think>[\s\S]*?<\/think>/g, '')
-  const a = s.indexOf('{'), b = s.lastIndexOf('}')
-  if (a < 0 || b <= a) throw Error('format')
-  try { return JSON.parse(s.slice(a, b + 1)) } catch { throw Error('format') }
-}
-
-// Answer straight away instead of reasoning first: transcription needs care, not thought.
-const quick = c => c.kind === 'qwen' ? { enable_thinking: false } : c.kind === 'doubao' ? { thinking: { type: 'disabled' } } : {}
 
 export async function scan(c, page, signal) {
   try { return await read(c, page, signal) } catch (e) {
@@ -146,19 +133,9 @@ export async function scan(c, page, signal) {
     return read(c, page, signal)   // a malformed reply is usually a one-off
   }
 }
-async function read(c, { image, mime, ask = '请转录这一页，按要求输出 JSON。' }, signal) {
+async function read(c, { image, mime, ask }, signal) {
   const used = {}
-  const body = c.kind === 'anthropic' ? {
-    model: c.scan, max_tokens: 24000, system: SCAN,
-    messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: image } }, { type: 'text', text: ask }] }],
-  } : {
-    model: c.scan, temperature: 0, ...(c.kind !== 'qwen' && { max_tokens: c.kind === 'doubao' ? 16384 : 8192 }),
-    response_format: { type: 'json_object' }, ...quick(c),
-    messages: [
-      { role: 'system', content: SCAN },
-      { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:${mime};base64,${image}` } }, { type: 'text', text: ask }] },
-    ],
-  }
+  const body = scanBody(c, { image, mime, ask })
   let text = ''
   try { for await (const t of stream({ ...c, patience: 45_000 }, body, signal, used)) text += t } catch (e) {
     throw signal?.aborted && text ? Object.assign(Error('late'), { text }) : e   // the caller may still use what arrived
@@ -167,11 +144,7 @@ async function read(c, { image, mime, ask = '请转录这一页，按要求输�
   return parseJson(text)
 }
 
-export function chat(c, { question, person, today, history, context }, signal) {
-  const system = chatPrompt(person, today), messages = [...history, { role: 'user', content: `<档案>\n${context}\n</档案>\n\n问题：${question}` }]
-  return stream(c, c.kind === 'anthropic' ? { model: c.chat, max_tokens: 12000, system, messages }
-    : { model: c.chat, max_tokens: 4096, temperature: 0.2, ...(c.think ? {} : quick(c)), messages: [{ role: 'system', content: system }, ...messages] }, signal)
-}
+export const chat = (c, q, signal) => stream(c, chatBody(c, q), signal)
 
 export async function* sse(body) {
   const dec = new TextDecoder()

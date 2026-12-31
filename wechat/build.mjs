@@ -13,6 +13,7 @@ const banner = { js: '// 自动生成，请勿直接修改。源文件在仓库�
 const common = { bundle: true, format: 'cjs', banner, charset: 'utf8', logLevel: 'warning' }
 await build({ ...common, entryPoints: [root + 'src/crypto.js'], outfile: lib + 'crypto.js', target: 'es2018' })
 await build({ ...common, stdin: { contents: "export * from '../src/lib/logic.js'; export { normalize } from '../src/lib/normalize.js'", resolveDir: root }, outfile: lib + 'logic.js', target: 'es2018' })
+await build({ ...common, stdin: { contents: "export * from '../server/requests.js'; export { reason } from '../server/reason.js'", resolveDir: root }, outfile: lib + 'requests.js', target: 'es2018' })
 await build({ ...common, entryPoints: [root + 'src/cloud.js'], outfile: root + 'cloudfunctions/anjia/index.js', platform: 'node', target: 'node14', external: ['wx-server-sdk'] })
 
 // Artwork: one source, drawn by the website's own components.

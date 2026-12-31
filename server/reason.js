@@ -1,4 +1,4 @@
-import { UpstreamError } from './providers.js'
+import { UpstreamError } from './requests.js'
 
 /** What went wrong, in words the family can act on, with the matching HTTP status. */
 export function reason(e) {

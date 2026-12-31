@@ -1,8 +1,8 @@
 // The cloud function: the only part that holds the AI key. It stores no report text and logs none.
 import https from 'node:https'
 import http from 'node:http'
-import cloud from 'wx-server-sdk'
-import { chat, config, parseJson, ping, scan } from '../../server/providers.js'
+import { chat, config, ping, scan } from '../../server/providers.js'
+import { parts, salvage, UpstreamError } from '../../server/requests.js'
 import { reason } from '../../server/reason.js'
 
 // WeChat may run older Node versions that lack these.
@@ -15,7 +15,20 @@ if (!globalThis.fetch) globalThis.fetch = (url, { method = 'GET', headers, body,
 })
 const deadline = ms => { const c = new AbortController(); setTimeout(() => c.abort(Object.assign(Error('timeout'), { name: 'TimeoutError' })), ms).unref?.(); return c.signal }
 
-cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
+// Loaded only when needed: the free plan stops a function after 3 seconds, and the SDK is slow to start.
+let sdk
+const cloud = () => { if (!sdk) { sdk = require('wx-server-sdk'); sdk.init({ env: sdk.DYNAMIC_CURRENT_ENV }) } return sdk }
+
+/** A key that stops working after ten minutes. The phone uses it to talk to Alibaba directly. */
+async function pass(c) {
+  if (/[^\x21-\x7e]/.test(c.key)) throw new UpstreamError(0, 'key-characters')
+  if (/\*{3}|\.{3}/.test(c.key)) throw new UpstreamError(0, 'key-masked')
+  let r
+  try { r = await fetch(new URL('/api/v1/tokens?expire_in_seconds=600', c.url).href, { method: 'POST', headers: { authorization: 'Bearer ' + c.key }, signal: deadline(2400) }) } catch { throw new UpstreamError(0, 'network') }
+  const b = await r.json().catch(() => ({}))
+  if (!r.ok || !/^st-/.test(b.token || '')) throw new UpstreamError(r.status, /^[\w.-]{1,60}$/.test(b.code || '') ? b.code : '')
+  return { token: b.token, until: Date.now() + 54e4, kind: c.kind, url: c.url, scan: c.scan, chat: c.chat, think: c.think, spare: c.spare }
+}
 const day = () => new Date(Date.now() + 288e5).toISOString().slice(0, 10)   // China time
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : ''
 
@@ -26,11 +39,11 @@ function rough(who, each, all) {
   if (tally.size > 500) tally.clear()
   return add(`${day()}-${who}`) <= each && add(day() + '-all') <= all
 }
-/** Counts calls per person and in total, so that a mistake cannot run up the AI bill. */
+/** Used when the function itself calls the AI (needs a paid plan). Counts calls per person and in total, so that a mistake cannot run up the AI bill. */
 async function spend(who, env) {
   const open = env.OPEN_TO_ALL === 'true', each = +env.DAILY_LIMIT || (open ? 30 : 200), all = +env.DAILY_TOTAL || (open ? 1000 : 400)
   let db, _
-  try { db = cloud.database(); _ = db.command } catch { noDb = true }
+  try { db = cloud().database(); _ = db.command } catch { noDb = true }
   const bump = async (id, max) => {
     const doc = db.collection('anjia_usage').doc(id)
     const { stats } = await doc.update({ data: { n: _.inc(1) } }).catch(e => { if (/not exist|不存在|-502003|-502005|-502001/i.test(e.message || e.errMsg || '')) return { stats: { updated: 0 } }; throw e })
@@ -48,27 +61,20 @@ async function spend(who, env) {
   if (!ok) throw Object.assign(Error('今天的 AI 次数用完了，请明天再试。'), { plain: true })
 }
 
-/** Keeps the complete rows of an answer that was cut off. */
-export function salvage(t) {
-  const i = t.indexOf('"items"')
-  if (i < 0) return null
-  const rows = []
-  for (const m of t.slice(i).matchAll(/\{[^{}]*\}/g)) try { rows.push(JSON.parse(m[0])) } catch {}
-  return rows.length ? rows : null
-}
-// A cloud function may run for 60 seconds. Reading the table and the prose as two calls keeps each one short.
-const parts = {
-  table: '请转录这一页，按要求输出 JSON。本次只需要表格：完整输出 items、category 和 unclear，其余字段写 ""。没有表格时 items 写 []。',
-  words: '请转录这一页，按要求输出 JSON。本次不需要表格：items 写 []，其余字段照常完整输出。',
-}
-
 export async function main(event, _ctx, env = process.env) {
   try {
-    const { OPENID } = cloud.getWXContext()
+    // WeChat itself fills these in; a caller cannot set them.
+    const OPENID = env.WX_OPENID || process.env.WX_OPENID || cloud().getWXContext().OPENID
     if (!OPENID) return { error: '请在微信小程序里使用。' }
     let c
     try { c = config(env) } catch { return { error: 'AI_PROVIDER 设置不正确。' } }
     if (!c.ok) return { error: '云函数还没有设置 AI 密钥（AI_API_KEY）。' }
+    if (event.action === 'pass') {
+      // Never in public mode: strangers could spend the owner's money with it.
+      if (c.kind !== 'qwen' || env.OPEN_TO_ALL === 'true') return { relay: true }
+      if (!rough(OPENID, +env.DAILY_LIMIT || 200, +env.DAILY_TOTAL || 400)) return { error: '今天的 AI 次数用完了，请明天再试。' }
+      return await pass(c)
+    }
     const signal = deadline(52_000)
     if (event.action === 'check') { await spend(OPENID, env); return { ok: true, label: c.label, model: await ping(c, signal) } }
 
@@ -76,11 +82,11 @@ export async function main(event, _ctx, env = process.env) {
       const file = str(event.file, 400), ask = parts[event.part]
       if (!ask || !/^cloud:\/\/[^?#]+\/scan\/[0-9a-f-]{36}\.jpg$/.test(file)) return { error: '图片格式错误。' }
       await spend(OPENID, env)
-      const { fileContent } = await cloud.downloadFile({ fileID: file })
+      const { fileContent } = await cloud().downloadFile({ fileID: file })
       if (fileContent.length > 6e6) return { error: '图片过大。' }
       try { return { page: await scan(c, { mime: 'image/jpeg', image: fileContent.toString('base64'), ask }, signal) } } catch (e) {
-        const items = event.part === 'table' && e.text && salvage(e.text)
-        if (items) return { page: { category: e.text.match(/"category"\s*:\s*"(\w+)"/)?.[1], items }, cut: true }
+        const page = event.part === 'table' && e.text && salvage(e.text)
+        if (page) return { page, cut: true }
         throw e
       }
     }
@@ -103,4 +109,3 @@ export async function main(event, _ctx, env = process.env) {
     return { error: e.plain ? e.message : reason(e)[0].replace('网站服务器', '云函数').replace('，再重新部署', '') }
   }
 }
-export { parseJson }

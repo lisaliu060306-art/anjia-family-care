@@ -30,14 +30,11 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // wechat/src/cloud.js
 var cloud_exports = {};
 __export(cloud_exports, {
-  main: () => main,
-  parseJson: () => parseJson,
-  salvage: () => salvage
+  main: () => main
 });
 module.exports = __toCommonJS(cloud_exports);
 var import_node_https = __toESM(require("https"), 1);
 var import_node_http = __toESM(require("http"), 1);
-var import_wx_server_sdk = __toESM(require("wx-server-sdk"), 1);
 
 // server/prompts.js
 var SCAN = `你是医疗报告转录员。图片是一份中文（或中英文）医疗资料的一页。你的任务是忠实转录，不是解读。
@@ -80,6 +77,67 @@ var chat = (person, today) => `你是“安安”，家庭健康档案助手，�
 
 格式：纯文本，短段落；需要列举时用“• ”开头。不要用 Markdown 标题、星号加粗或表格。通常 300 字以内，用户要求详细或对比项目多时可以更长。`;
 
+// server/requests.js
+var UpstreamError = class extends Error {
+  constructor(status, code = "") {
+    super("upstream " + status);
+    this.status = status;
+    this.code = code;
+  }
+};
+function parseJson(s) {
+  s = String(s || "").replace(/<think>[\s\S]*?<\/think>/g, "");
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b <= a) throw Error("format");
+  try {
+    return JSON.parse(s.slice(a, b + 1));
+  } catch {
+    throw Error("format");
+  }
+}
+var quick = (c) => c.kind === "qwen" ? { enable_thinking: false } : c.kind === "doubao" ? { thinking: { type: "disabled" } } : {};
+var pingBody = (c) => ({ model: c.chat, ...c.kind === "anthropic" && { max_tokens: 2e3 }, messages: [{ role: "user", content: "只回答：好" }], ...quick(c) });
+function scanBody(c, { image, mime, ask = "请转录这一页，按要求输出 JSON。" }) {
+  return c.kind === "anthropic" ? {
+    model: c.scan,
+    max_tokens: 24e3,
+    system: SCAN,
+    messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: mime, data: image } }, { type: "text", text: ask }] }]
+  } : {
+    model: c.scan,
+    temperature: 0,
+    ...c.kind !== "qwen" && { max_tokens: c.kind === "doubao" ? 16384 : 8192 },
+    response_format: { type: "json_object" },
+    ...quick(c),
+    messages: [
+      { role: "system", content: SCAN },
+      { role: "user", content: [{ type: "image_url", image_url: { url: `data:${mime};base64,${image}` } }, { type: "text", text: ask }] }
+    ]
+  };
+}
+function chatBody(c, { question, person, today, history, context }) {
+  const system = chat(person, today), messages = [...history, { role: "user", content: `<档案>
+${context}
+</档案>
+
+问题：${question}` }];
+  return c.kind === "anthropic" ? { model: c.chat, max_tokens: 12e3, system, messages } : { model: c.chat, max_tokens: 4096, temperature: 0.2, ...c.think ? {} : quick(c), messages: [{ role: "system", content: system }, ...messages] };
+}
+var parts = {
+  table: '请转录这一页，按要求输出 JSON。本次只需要表格：完整输出 items、category 和 unclear，其余字段写 ""。没有表格时 items 写 []。',
+  words: "请转录这一页，按要求输出 JSON。本次不需要表格：items 写 []，其余字段照常完整输出。"
+};
+function salvage(t) {
+  const i = t.indexOf('"items"');
+  if (i < 0) return null;
+  const rows = [];
+  for (const m of t.slice(i).matchAll(/\{[^{}]*\}/g)) try {
+    rows.push(JSON.parse(m[0]));
+  } catch {
+  }
+  return rows.length ? { category: (t.match(/"category"\s*:\s*"(\w+)"/) || [])[1], items: rows } : null;
+}
+
 // server/providers.js
 var defaults = {
   qwen: { url: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen4-max", label: "通义千问", spare: ["qwen3.7-plus"] },
@@ -115,13 +173,6 @@ function config(env = process.env) {
   c.ok = !!(c.url && c.scan && c.chat && (c.key || kind === "openai"));
   return c;
 }
-var UpstreamError = class extends Error {
-  constructor(status, code = "") {
-    super("upstream " + status);
-    this.status = status;
-    this.code = code;
-  }
-};
 async function once(c, url, path, body, signal) {
   var _a, _b, _c;
   if (/[^\x21-\x7e]/.test(c.key)) throw new UpstreamError(0, "key-characters");
@@ -202,20 +253,9 @@ async function* stream(c, body, signal, used = {}) {
 }
 async function ping(c, signal) {
   const used = {};
-  for await (const _ of stream(c, { model: c.chat, ...c.kind === "anthropic" && { max_tokens: 2e3 }, messages: [{ role: "user", content: "只回答：好" }], ...quick(c) }, signal, used)) ;
+  for await (const _ of stream(c, pingBody(c), signal, used)) ;
   return used.model;
 }
-function parseJson(s) {
-  s = String(s || "").replace(/<think>[\s\S]*?<\/think>/g, "");
-  const a = s.indexOf("{"), b = s.lastIndexOf("}");
-  if (a < 0 || b <= a) throw Error("format");
-  try {
-    return JSON.parse(s.slice(a, b + 1));
-  } catch {
-    throw Error("format");
-  }
-}
-var quick = (c) => c.kind === "qwen" ? { enable_thinking: false } : c.kind === "doubao" ? { thinking: { type: "disabled" } } : {};
 async function scan(c, page, signal) {
   try {
     return await read(c, page, signal);
@@ -224,24 +264,9 @@ async function scan(c, page, signal) {
     return read(c, page, signal);
   }
 }
-async function read(c, { image, mime, ask = "请转录这一页，按要求输出 JSON。" }, signal) {
+async function read(c, { image, mime, ask }, signal) {
   const used = {};
-  const body = c.kind === "anthropic" ? {
-    model: c.scan,
-    max_tokens: 24e3,
-    system: SCAN,
-    messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: mime, data: image } }, { type: "text", text: ask }] }]
-  } : {
-    model: c.scan,
-    temperature: 0,
-    ...c.kind !== "qwen" && { max_tokens: c.kind === "doubao" ? 16384 : 8192 },
-    response_format: { type: "json_object" },
-    ...quick(c),
-    messages: [
-      { role: "system", content: SCAN },
-      { role: "user", content: [{ type: "image_url", image_url: { url: `data:${mime};base64,${image}` } }, { type: "text", text: ask }] }
-    ]
-  };
+  const body = scanBody(c, { image, mime, ask });
   let text = "";
   try {
     for await (const t of stream({ ...c, patience: 45e3 }, body, signal, used)) text += t;
@@ -251,14 +276,7 @@ async function read(c, { image, mime, ask = "请转录这一页，按要求输�
   if (used.cut) throw Object.assign(Error("truncated"), { text });
   return parseJson(text);
 }
-function chat2(c, { question, person, today, history, context }, signal) {
-  const system = chat(person, today), messages = [...history, { role: "user", content: `<档案>
-${context}
-</档案>
-
-问题：${question}` }];
-  return stream(c, c.kind === "anthropic" ? { model: c.chat, max_tokens: 12e3, system, messages } : { model: c.chat, max_tokens: 4096, temperature: 0.2, ...c.think ? {} : quick(c), messages: [{ role: "system", content: system }, ...messages] }, signal);
-}
+var chat2 = (c, q, signal) => stream(c, chatBody(c, q), signal);
 async function* sse(body) {
   const dec = new TextDecoder();
   let buf = "";
@@ -314,7 +332,27 @@ var deadline = (ms) => {
   (_b = (_a = setTimeout(() => c.abort(Object.assign(Error("timeout"), { name: "TimeoutError" })), ms)).unref) == null ? void 0 : _b.call(_a);
   return c.signal;
 };
-import_wx_server_sdk.default.init({ env: import_wx_server_sdk.default.DYNAMIC_CURRENT_ENV });
+var sdk;
+var cloud = () => {
+  if (!sdk) {
+    sdk = require("wx-server-sdk");
+    sdk.init({ env: sdk.DYNAMIC_CURRENT_ENV });
+  }
+  return sdk;
+};
+async function pass(c) {
+  if (/[^\x21-\x7e]/.test(c.key)) throw new UpstreamError(0, "key-characters");
+  if (/\*{3}|\.{3}/.test(c.key)) throw new UpstreamError(0, "key-masked");
+  let r;
+  try {
+    r = await fetch(new URL("/api/v1/tokens?expire_in_seconds=600", c.url).href, { method: "POST", headers: { authorization: "Bearer " + c.key }, signal: deadline(2400) });
+  } catch {
+    throw new UpstreamError(0, "network");
+  }
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok || !/^st-/.test(b.token || "")) throw new UpstreamError(r.status, /^[\w.-]{1,60}$/.test(b.code || "") ? b.code : "");
+  return { token: b.token, until: Date.now() + 54e4, kind: c.kind, url: c.url, scan: c.scan, chat: c.chat, think: c.think, spare: c.spare };
+}
 var day = () => new Date(Date.now() + 288e5).toISOString().slice(0, 10);
 var str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
 var noDb = false;
@@ -332,7 +370,7 @@ async function spend(who, env) {
   const open = env.OPEN_TO_ALL === "true", each = +env.DAILY_LIMIT || (open ? 30 : 200), all = +env.DAILY_TOTAL || (open ? 1e3 : 400);
   let db, _;
   try {
-    db = import_wx_server_sdk.default.database();
+    db = cloud().database();
     _ = db.command;
   } catch {
     noDb = true;
@@ -371,24 +409,10 @@ async function spend(who, env) {
   }
   if (!ok) throw Object.assign(Error("今天的 AI 次数用完了，请明天再试。"), { plain: true });
 }
-function salvage(t) {
-  const i = t.indexOf('"items"');
-  if (i < 0) return null;
-  const rows = [];
-  for (const m of t.slice(i).matchAll(/\{[^{}]*\}/g)) try {
-    rows.push(JSON.parse(m[0]));
-  } catch {
-  }
-  return rows.length ? rows : null;
-}
-var parts = {
-  table: '请转录这一页，按要求输出 JSON。本次只需要表格：完整输出 items、category 和 unclear，其余字段写 ""。没有表格时 items 写 []。',
-  words: "请转录这一页，按要求输出 JSON。本次不需要表格：items 写 []，其余字段照常完整输出。"
-};
 async function main(event, _ctx, env = process.env) {
-  var _a, _b;
+  var _a;
   try {
-    const { OPENID } = import_wx_server_sdk.default.getWXContext();
+    const OPENID = env.WX_OPENID || process.env.WX_OPENID || cloud().getWXContext().OPENID;
     if (!OPENID) return { error: "请在微信小程序里使用。" };
     let c;
     try {
@@ -397,6 +421,11 @@ async function main(event, _ctx, env = process.env) {
       return { error: "AI_PROVIDER 设置不正确。" };
     }
     if (!c.ok) return { error: "云函数还没有设置 AI 密钥（AI_API_KEY）。" };
+    if (event.action === "pass") {
+      if (c.kind !== "qwen" || env.OPEN_TO_ALL === "true") return { relay: true };
+      if (!rough(OPENID, +env.DAILY_LIMIT || 200, +env.DAILY_TOTAL || 400)) return { error: "今天的 AI 次数用完了，请明天再试。" };
+      return await pass(c);
+    }
     const signal = deadline(52e3);
     if (event.action === "check") {
       await spend(OPENID, env);
@@ -406,13 +435,13 @@ async function main(event, _ctx, env = process.env) {
       const file = str(event.file, 400), ask = parts[event.part];
       if (!ask || !/^cloud:\/\/[^?#]+\/scan\/[0-9a-f-]{36}\.jpg$/.test(file)) return { error: "图片格式错误。" };
       await spend(OPENID, env);
-      const { fileContent } = await import_wx_server_sdk.default.downloadFile({ fileID: file });
+      const { fileContent } = await cloud().downloadFile({ fileID: file });
       if (fileContent.length > 6e6) return { error: "图片过大。" };
       try {
         return { page: await scan(c, { mime: "image/jpeg", image: fileContent.toString("base64"), ask }, signal) };
       } catch (e) {
-        const items = event.part === "table" && e.text && salvage(e.text);
-        if (items) return { page: { category: (_a = e.text.match(/"category"\s*:\s*"(\w+)"/)) == null ? void 0 : _a[1], items }, cut: true };
+        const page = event.part === "table" && e.text && salvage(e.text);
+        if (page) return { page, cut: true };
         throw e;
       }
     }
@@ -420,7 +449,7 @@ async function main(event, _ctx, env = process.env) {
       const question = str(event.question, 1e3).trim(), context = str(event.context, 6e4);
       if (!question || !context) return { error: "请输入问题。" };
       const history = (Array.isArray(event.history) ? event.history : []).slice(-8).filter((m) => ["user", "assistant"].includes(m == null ? void 0 : m.role) && m.content).map((m) => ({ role: m.role, content: str(m.content, 2e3) }));
-      while (((_b = history[0]) == null ? void 0 : _b.role) === "assistant") history.shift();
+      while (((_a = history[0]) == null ? void 0 : _a.role) === "assistant") history.shift();
       await spend(OPENID, env);
       let text = "";
       try {
@@ -438,7 +467,5 @@ async function main(event, _ctx, env = process.env) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  main,
-  parseJson,
-  salvage
+  main
 });

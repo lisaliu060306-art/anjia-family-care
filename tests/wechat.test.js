@@ -43,9 +43,10 @@ test('no syntax that older phones reject', () => {
 })
 
 // ---- cloud function
-let mode = '', bodies = [], counts = new Map(), dbDown = false
+let asked, mode = '', bodies = [], counts = new Map(), dbDown = false
 const up = createServer(async (q, s) => {
   let b = ''; for await (const c of q) b += c
+  if (q.url.startsWith('/api/v1/tokens')) { asked = [q.url, q.headers.authorization]; return mode === 'key' ? s.writeHead(401).end('{"code":"InvalidApiKey","message":"secret"}') : s.end('{"token":"st-abc","expires_at":1}') }
   b = JSON.parse(b); bodies.push(b)
   const say = t => s.write('data: ' + JSON.stringify({ choices: [{ delta: { content: t } }] }) + '\n\n'), end = r => s.end(`data: {"choices":[{"delta":{},"finish_reason":"${r}"}]}\n\n`)
   if (mode === 'key') return s.writeHead(401).end('{"error":{"code":"invalid","message":"secret"}}')
@@ -102,4 +103,15 @@ test('cloud: without a database the family still has a rough limit', async () =>
   globalThis.who = 'c'
   for (let i = 0; i < 2; i++) assert.ok((await call({ action: 'check' }, { DAILY_LIMIT: '2' })).ok)
   assert.match((await call({ action: 'check' }, { DAILY_LIMIT: '2' })).error, /次数用完/)
+})
+
+test('cloud: hands out a short-lived key, never the real one', async () => {
+  globalThis.who = 'mum2'
+  const r = await call({ action: 'pass' })
+  assert.equal(r.token, 'st-abc'); assert.match(asked[0], /expire_in_seconds=600/); assert.equal(asked[1], 'Bearer ' + env.AI_API_KEY)
+  assert.ok(!JSON.stringify(r).includes(env.AI_API_KEY)); assert.ok(r.until - Date.now() < 6e5)
+  assert.deepEqual(await call({ action: 'pass' }, { OPEN_TO_ALL: 'true' }), { relay: true })
+  assert.deepEqual(await call({ action: 'pass' }, { AI_PROVIDER: 'doubao' }), { relay: true })
+  mode = 'key'; const e = (await call({ action: 'pass' })).error; mode = ''
+  assert.match(e, /密钥不正确/); assert.doesNotMatch(e, /secret/)
 })
