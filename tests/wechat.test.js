@@ -115,3 +115,9 @@ test('cloud: hands out a short-lived key, never the real one', async () => {
   mode = 'key'; const e = (await call({ action: 'pass' })).error; mode = ''
   assert.match(e, /密钥不正确/); assert.doesNotMatch(e, /secret/)
 })
+
+test('cloud: called the way Tencent calls it, with a callback, it still finds the key', async () => {
+  Object.assign(process.env, { AI_API_KEY: env.AI_API_KEY, AI_BASE_URL: env.AI_BASE_URL }); globalThis.who = 'mum3'
+  assert.equal((await main({ action: 'pass' }, {}, () => {})).token, 'st-abc')
+  delete process.env.AI_API_KEY; delete process.env.AI_BASE_URL
+})

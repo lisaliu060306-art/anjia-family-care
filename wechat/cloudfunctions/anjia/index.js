@@ -409,8 +409,9 @@ async function spend(who, env) {
   }
   if (!ok) throw Object.assign(Error("今天的 AI 次数用完了，请明天再试。"), { plain: true });
 }
-async function main(event, _ctx, env = process.env) {
+async function main(event, _ctx, given) {
   var _a;
+  const env = given && typeof given === "object" ? given : process.env;
   try {
     const OPENID = env.WX_OPENID || process.env.WX_OPENID || cloud().getWXContext().OPENID;
     if (!OPENID) return { error: "请在微信小程序里使用。" };

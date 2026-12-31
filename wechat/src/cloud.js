@@ -61,7 +61,9 @@ async function spend(who, env) {
   if (!ok) throw Object.assign(Error('今天的 AI 次数用完了，请明天再试。'), { plain: true })
 }
 
-export async function main(event, _ctx, env = process.env) {
+export async function main(event, _ctx, given) {
+  // Tencent passes a callback here; only the tests pass settings.
+  const env = given && typeof given === 'object' ? given : process.env
   try {
     // WeChat itself fills these in; a caller cannot set them.
     const OPENID = env.WX_OPENID || process.env.WX_OPENID || cloud().getWXContext().OPENID
