@@ -19,10 +19,18 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const day = () => new Date(Date.now() + 288e5).toISOString().slice(0, 10)   // China time
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : ''
 
+let noDb = false
+const tally = new Map()
+function rough(who, each, all) {
+  const add = k => { const n = (tally.get(k) || 0) + 1; tally.set(k, n); return n }
+  if (tally.size > 500) tally.clear()
+  return add(`${day()}-${who}`) <= each && add(day() + '-all') <= all
+}
 /** Counts calls per person and in total, so that a mistake cannot run up the AI bill. */
 async function spend(who, env) {
   const open = env.OPEN_TO_ALL === 'true', each = +env.DAILY_LIMIT || (open ? 30 : 200), all = +env.DAILY_TOTAL || (open ? 1000 : 400)
-  const db = cloud.database(), _ = db.command
+  let db, _
+  try { db = cloud.database(); _ = db.command } catch { noDb = true }
   const bump = async (id, max) => {
     const doc = db.collection('anjia_usage').doc(id)
     const { stats } = await doc.update({ data: { n: _.inc(1) } }).catch(e => { if (/not exist|不存在|-502003|-502005|-502001/i.test(e.message || e.errMsg || '')) return { stats: { updated: 0 } }; throw e })
@@ -30,10 +38,12 @@ async function spend(who, env) {
     return (await doc.get()).data.n <= max
   }
   const count = async () => await bump(`${day()}-${who}`, each) && await bump(day() + '-all', all)
+  const soon = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Error('slow')), 3000) })]).finally(() => clearTimeout(t)) }
   let ok
-  try { ok = await count() } catch {
-    try { await db.createCollection('anjia_usage') } catch {}
-    try { ok = await count() } catch { ok = !open }   // a family keeps working; a public app does not run uncounted
+  // Newer cloud environments may have no document database at all: then count in memory, which is only a rough limit.
+  if (noDb) ok = !open && rough(who, each, all)
+  else try { ok = await soon(count()) } catch {
+    try { await soon(db.createCollection('anjia_usage')); ok = await soon(count()) } catch { noDb = true; ok = !open && rough(who, each, all) }
   }
   if (!ok) throw Object.assign(Error('今天的 AI 次数用完了，请明天再试。'), { plain: true })
 }

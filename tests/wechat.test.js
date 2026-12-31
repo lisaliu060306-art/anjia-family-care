@@ -98,3 +98,8 @@ test('cloud: daily limits, and no uncounted use once public', async () => {
   assert.ok((await call({ action: 'check' })).ok); assert.match((await call({ action: 'check' }, { OPEN_TO_ALL: 'true' })).error, /次数用完/)
   dbDown = false
 })
+test('cloud: without a database the family still has a rough limit', async () => {
+  globalThis.who = 'c'
+  for (let i = 0; i < 2; i++) assert.ok((await call({ action: 'check' }, { DAILY_LIMIT: '2' })).ok)
+  assert.match((await call({ action: 'check' }, { DAILY_LIMIT: '2' })).error, /次数用完/)
+})

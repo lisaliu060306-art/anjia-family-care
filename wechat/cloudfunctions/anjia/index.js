@@ -317,9 +317,26 @@ var deadline = (ms) => {
 import_wx_server_sdk.default.init({ env: import_wx_server_sdk.default.DYNAMIC_CURRENT_ENV });
 var day = () => new Date(Date.now() + 288e5).toISOString().slice(0, 10);
 var str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+var noDb = false;
+var tally = /* @__PURE__ */ new Map();
+function rough(who, each, all) {
+  const add = (k) => {
+    const n = (tally.get(k) || 0) + 1;
+    tally.set(k, n);
+    return n;
+  };
+  if (tally.size > 500) tally.clear();
+  return add(`${day()}-${who}`) <= each && add(day() + "-all") <= all;
+}
 async function spend(who, env) {
   const open = env.OPEN_TO_ALL === "true", each = +env.DAILY_LIMIT || (open ? 30 : 200), all = +env.DAILY_TOTAL || (open ? 1e3 : 400);
-  const db = import_wx_server_sdk.default.database(), _ = db.command;
+  let db, _;
+  try {
+    db = import_wx_server_sdk.default.database();
+    _ = db.command;
+  } catch {
+    noDb = true;
+  }
   const bump = async (id, max) => {
     const doc = db.collection("anjia_usage").doc(id);
     const { stats } = await doc.update({ data: { n: _.inc(1) } }).catch((e) => {
@@ -333,18 +350,23 @@ async function spend(who, env) {
     return (await doc.get()).data.n <= max;
   };
   const count = async () => await bump(`${day()}-${who}`, each) && await bump(day() + "-all", all);
+  const soon = (p) => {
+    let t;
+    return Promise.race([p, new Promise((_2, no) => {
+      t = setTimeout(() => no(Error("slow")), 3e3);
+    })]).finally(() => clearTimeout(t));
+  };
   let ok;
-  try {
-    ok = await count();
+  if (noDb) ok = !open && rough(who, each, all);
+  else try {
+    ok = await soon(count());
   } catch {
     try {
-      await db.createCollection("anjia_usage");
+      await soon(db.createCollection("anjia_usage"));
+      ok = await soon(count());
     } catch {
-    }
-    try {
-      ok = await count();
-    } catch {
-      ok = !open;
+      noDb = true;
+      ok = !open && rough(who, each, all);
     }
   }
   if (!ok) throw Object.assign(Error("今天的 AI 次数用完了，请明天再试。"), { plain: true });
