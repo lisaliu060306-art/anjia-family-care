@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { general, unpack, unmark, analyze, answer, audit, buildContext, classify, dateOf, judge, pairUp, parseItems, parseRange, redact, types, urgent, verify } from '../src/lib/logic.js'
+import { general, needsAi, unpack, unmark, analyze, answer, audit, buildContext, classify, dateOf, judge, pairUp, parseItems, parseRange, redact, types, urgent, verify } from '../src/lib/logic.js'
 import { normalize } from '../src/lib/ai.js'
 
 const rec = (o = {}) => ({ id: 'a', owner: 'x', cat: 'blood', title: '血常规', date: '2026-05-01', hospital: '', text: '', note: '', files: [], warnings: [], ...o })
@@ -82,6 +82,11 @@ test('audit flags numbers that are not in the records', () => {
 test('tells health questions from record look-ups', () => {
   for (const q of ['最近总是头晕，可能是什么原因？', '贫血平时吃什么好？', '感冒药和降压药能一起吃吗？', '膝盖疼挂什么科', '白细胞偏高是什么意思', '老人便秘', '爷爷最近老说没力气，要去看医生吗？', '最近膝盖疼', '有，三天了']) assert.ok(general(q), q)
   for (const q of ['上次血红蛋白是多少？', '最近做了哪些检查？', '上次医生说了什么？', '哪些项目有异常标记？', '对比最近两次血常规', '医生有什么建议']) assert.ok(!general(q), q)
+})
+test('a health question without AI says so, instead of asking for an upload', () => {
+  for (const q of ['咳嗽有血怎么办', '咳血了', '痰里有血，一直咳', 'i have blood while i was coughing']) { assert.ok(urgent(q), q); assert.ok(needsAi(q), q) }
+  assert.ok(needsAi('膝盖疼')); assert.ok(!needsAi('怎么上传报告')); assert.ok(!needsAi('上次血红蛋白是多少'))
+  for (const q of ['血糖高能吃水果吗', '最近血常规', '贫血吃什么']) assert.ok(!urgent(q), q)
 })
 test('web sources: only real, cited ones survive', () => {
   const s = [{ n: 1, title: 'A', site: '默沙东', url: 'https://www.msdmanuals.cn/a' }, { n: 2, title: 'B', url: 'javascript:alert(1)' }, { n: 3, title: 'C', url: 'https://who.int/c' }]

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { I } from '../art.jsx'
-import { answer, audit, buildContext, general, redact, unmark, URGENT, urgent } from '../lib/logic.js'
+import { answer, audit, buildContext, general, needsAi, NEEDS_AI, redact, unmark, URGENT, urgent } from '../lib/logic.js'
 import { chat as ask } from '../lib/ai.js'
 import { app, B, Hint, Icon, today } from './base.jsx'
 
@@ -18,10 +18,10 @@ export function Chat({ filter }) {
     write('')
     const base = [...log, { user: question }], put = m => setLog([...base, m]), smart = cloud && ai
     const other = doc.people.find(m => m.id !== p.id && m.name.length > 1 && question.includes(m.name) && !p.name.includes(m.name))
-    if (urgent(question)) { const m = { text: URGENT, urgent: true }; if (!smart) return put(m); base.push(m) }
+    if (urgent(question)) { const m = { text: URGENT, urgent: true }; base.push(m); if (!smart) return setLog([...base, { text: NEEDS_AI, need: true }]) }
     if (other) return put({ text: `当前仅查看${p.name}的档案。如需查询${other.name}，请先在上方切换家人。` })
     const local = () => answer(question, pool, doc.custom)
-    if (!smart) return put(local())
+    if (!smart) return needsAi(question) ? setLog([...base, { text: NEEDS_AI, need: true }, ...(pool.length ? [local()] : [])]) : put(local())
 
     wait(true); put({ text: '', ai: true, live: true })
     const { signal } = run.current = new AbortController()
@@ -72,6 +72,7 @@ export function Chat({ filter }) {
           {m.live && !m.text ? <p class="typing">正在查资料…</p> : <p class="pre">{m.ai ? cite(m) : m.text}</p>}
           {m.odd?.length > 0 && <Hint warn>这些数字不在档案原文里，可能是计算得出或有误，请核对：{m.odd.slice(0, 8).join('、')}</Hint>}
           {m.uncited && <Hint warn>这段回答没有标出档案来源，请不要当作档案记录。</Hint>}
+          {m.need && <B c="primary" i="Sparkles" onClick={() => ai ? useCloud(true) : open('settings')}>开启 AI</B>}
           {m.sources?.map(s => <a class="btn plain link source" href={s.url} target="_blank" rel="noopener noreferrer">网{s.n} · {s.site || new URL(s.url).host} · {s.title}</a>)}
           {m.refs?.map(id => { const r = rows.find(x => x.id === id); return r && <B c="plain link" i="FileText" s={16} onClick={() => open('detail', { id })}>{m.ai && m.ids.indexOf(id) + 1 + ' · '}{r.date} · {r.title}</B> })}
         </div>)}

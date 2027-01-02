@@ -21,17 +21,18 @@ Page(S.tab({
   send() { this.ask(this.data.q) },
   put(log) { this.setData({ log, at: '' }, () => this.setData({ at: 'end' })) },
   plain(a, o = {}) { const rows = S.rows(); return { label: '安安 · 档案检索', ...o, raw: a.text, parts: [{ t: a.text }], refs: (a.refs || []).map(id => rows.find(r => r.id === id)).filter(Boolean).map(r => ({ id: r.id, t: r.date + ' · ' + r.title })) } },
+  need() { return this.plain({ text: L.NEEDS_AI }, { need: true, label: '提示' }) },
   async ask(input) {
     const question = input.trim().slice(0, 1000)
     if (!question || this.data.busy) return
     this.setData({ q: '' }); this.data.q = ''
     const before = this.data.log, base = [...before, { user: question }], p = S.person()
     const rows = S.rows(), pool = S.scope ? rows.filter(r => r.id === S.scope) : rows
-    if (L.urgent(question)) { base.push(this.plain({ text: L.URGENT }, { urgent: true, label: '紧急情况' })); if (!this.data.cloud) return this.put(base) }
+    if (L.urgent(question)) { base.push(this.plain({ text: L.URGENT }, { urgent: true, label: '紧急情况' })); if (!this.data.cloud) return this.put([...base, this.need()]) }
     const other = S.doc.people.find(m => m.id !== p.id && m.name.length > 1 && question.includes(m.name) && !p.name.includes(m.name))
     if (other) return this.put([...base, this.plain({ text: `当前仅查看${p.name}的档案。如需查询${other.name}，请先在上方切换家人。` })])
     const local = () => this.plain(L.answer(question, pool, S.doc.custom))
-    if (!this.data.cloud) return this.put([...base, local()])
+    if (!this.data.cloud) return this.put([...base, ...(L.needsAi(question) ? [this.need(), ...(pool.length ? [local()] : [])] : [local()])])
 
     const run = this.run = {}
     this.setData({ busy: true }); this.put([...base, { live: true, label: '安安 · AI' }])

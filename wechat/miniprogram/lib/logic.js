@@ -20,6 +20,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // <stdin>
 var stdin_exports = {};
 __export(stdin_exports, {
+  NEEDS_AI: () => NEEDS_AI,
   URGENT: () => URGENT,
   analyze: () => analyze,
   answer: () => answer,
@@ -34,6 +35,7 @@ __export(stdin_exports, {
   itemsOf: () => itemsOf,
   judge: () => judge,
   line: () => line,
+  needsAi: () => needsAi,
   normalize: () => normalize,
   pairUp: () => pairUp,
   parseItems: () => parseItems,
@@ -223,8 +225,10 @@ function pairUp(older, newer) {
     return [{ a, b, comparable, dir: !comparable || isNaN(x) || isNaN(y) ? "" : y > x ? "升高" : y < x ? "降低" : "不变" }];
   });
 }
-var urgent = (q) => /胸痛|昏迷|大出血|呼吸困难|喘不上气|急救|意识不清|突然偏瘫|说不清话|chestpain|unconscious/.test(q = q.replace(/\s/g, "").toLowerCase()) && !/上次|之前|以前|去年|曾经|记录|报告|病历|医生说|说过|档案/.test(q);
+var urgent = (q) => /胸痛|昏迷|大出血|呼吸困难|喘不上气|急救|意识不清|突然偏瘫|说不清话|[咳咯吐呕].{0,4}血|血.{0,8}咳|便血|黑便|chestpain|unconscious|cough.{0,12}blood|blood.{0,20}cough|vomit.{0,10}blood|can'?tbreathe/.test(q = q.replace(/\s/g, "").toLowerCase()) && !/上次|之前|以前|去年|曾经|记录|报告|病历|医生说|说过|档案/.test(q);
 var general = (q) => /为什么|为啥|怎么办|怎么回事|怎么[治缓调降补预护照吃]|如何|原因|什么意思|什么病|能不能|可不可以|[可能](?:以)?[吃喝用做]|不能|注意|饮食|吃什么|严重|要不要|需不需要|需要|挂什么|什么科|哪个科|副作用|正常吗|危险|预防|会不会|是不是|建议|看医生|没力气|不舒服|难受|发烧|发热|咳嗽|失眠|睡不着|恶心|头晕|便秘|拉肚子|[头胃牙腿腰背嗓膝胸肚].{0,2}[疼痛酸麻胀]/.test(q) && !/医生.{0,4}建议/.test(q) || !/上次|最近|这次|哪次|几次|哪天|多少|哪些(?:项目|检查|结果)|做了|记录|档案|报告|病历|对比|比较|变化|趋势|笔记|医嘱|医生[说讲]|医生.{0,4}建议|嘱咐|复诊时/.test(q);
+var needsAi = (q) => general(q) && !/上传|怎么用|添加|保存|备份/.test(q);
+var NEEDS_AI = "这是健康问题，需要开启 AI 才能回答，不用先上传报告。点下面的「开启 AI」，开启后再问一次。";
 var URGENT = "如果现在正在出现紧急症状，请立即拨打 120 或联系当地急救服务，不要等待应用回复。";
 var termOf = (q) => {
   const s2 = q.toUpperCase(), hit = synonyms.filter((a) => a.some((w) => /^[A-Z]/.test(w) ? new RegExp(`(^|[^A-Z])${w}($|[^A-Z])`).test(s2) : s2.includes(w)));
