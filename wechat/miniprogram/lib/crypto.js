@@ -1557,6 +1557,15 @@ function pbkdf2Engine(iHash, oHash, salt, u) {
     }
   };
 }
+function pbkdf2(hash, password, salt, opts) {
+  const { c, dkLen, DK, outputLen, eng } = pbkdf2Init(hash, password, salt, opts);
+  for (let ti = 1, pos = 0; pos < dkLen; ti++, pos += outputLen) {
+    const Ti = DK.subarray(pos, pos + outputLen);
+    eng.u1(ti, Ti);
+    eng.rounds(c, Ti);
+  }
+  return eng.output(DK);
+}
 async function pbkdf2Async(hash, password, salt, opts) {
   const { c, dkLen, asyncTick, DK, outputLen, eng } = pbkdf2Init(hash, password, salt, opts);
   const abort = () => {
@@ -1601,29 +1610,32 @@ var same = (a, b) => {
   for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
   return !d;
 };
+var where = 0;
 var wasm = null;
 async function load(instantiate) {
   try {
     wasm = (await instantiate()).instance.exports;
+    where = wasm.at();
+    if (!await works()) wasm = null;
   } catch (e) {
     wasm = null;
   }
   return !!wasm;
 }
-var buf = (n) => {
-  var _a;
-  return new Uint8Array(wasm.memory.buffer, (_a = wasm.BUF.value) != null ? _a : wasm.BUF, n);
-};
+async function works() {
+  const key = new Uint8Array(32).map((_, i) => i * 7), iv = key.slice(3, 15), aad = utf8("index"), data = new Uint8Array(100).map((_, i) => i * 5);
+  const r = run(key, iv, aad, data, true), want = gcm(key, iv, aad).encrypt(data);
+  return same(r.out.subarray(0, 100), want.subarray(0, 100)) && same(r.tag, want.subarray(100)) && same(await derive("安家", iv, () => {
+  }, 5), pbkdf2(sha256, utf8("安家"), iv, { c: 5, dkLen: 32 }));
+}
+var buf = (n) => new Uint8Array(wasm.memory.buffer, where, n);
 async function derive(pass, salt, progress = () => {
-}) {
+}, rounds = ROUNDS) {
   const p = utf8(pass);
-  if (!wasm) return pbkdf2Async(sha256, p, salt, { c: ROUNDS, dkLen: 32, asyncTick: 30, onProgress: progress });
+  if (!wasm) return pbkdf2Async(sha256, p, salt, { c: rounds, dkLen: 32, asyncTick: 30, onProgress: progress });
   const k = new Uint8Array(64);
   k.set(p.length > 64 ? sha256(p) : p);
-  const words = (n) => {
-    var _a;
-    return new Uint32Array(wasm.memory.buffer, (_a = wasm.BUF.value) != null ? _a : wasm.BUF, n);
-  };
+  const words = (n) => new Uint32Array(wasm.memory.buffer, where, n);
   const st = (x) => {
     const d = new DataView(k.map((b) => b ^ x).buffer);
     words(16).set(Array.from({ length: 16 }, (_, i) => d.getUint32(i * 4)));
@@ -1634,9 +1646,9 @@ async function derive(pass, salt, progress = () => {
   const both = [...st(54), ...st(92)];
   words(24).set([...both, ...Array.from({ length: 8 }, (_, i) => v.getUint32(i * 4))]);
   wasm.pbkStart();
-  for (let left = ROUNDS - 1; left > 0; left -= 2e4) {
+  for (let left = rounds - 1; left > 0; left -= 2e4) {
     wasm.pbkRun(Math.min(left, 2e4));
-    progress(1 - left / ROUNDS);
+    progress(1 - left / rounds);
     await new Promise((r) => setTimeout(r, 0));
   }
   const w = words(8), out = new Uint8Array(32), o = new DataView(out.buffer);

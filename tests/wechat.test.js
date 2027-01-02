@@ -37,6 +37,15 @@ test('encryption without wasm matches the website', cases)
 test('key derivation without wasm matches the website', () => kdf('家庭密码 2026'))
 test('encryption with wasm matches the website', async () => { assert.ok(await C.load(wasm)); await cases() })
 test('key derivation with wasm matches the website', async () => { await kdf('家庭密码 2026'); await kdf('x'.repeat(90)) })
+const iphone = change => async () => { const { instance } = await wasm(), e = {}; for (const k in instance.exports) if (typeof instance.exports[k] === 'function' || k === 'memory') e[k] = instance.exports[k]; change?.(e); return { instance: { exports: e } } }
+test('works on iPhones, which pass on only functions and memory', async () => {
+  assert.ok(await C.load(iphone())); await cases(); await kdf('家庭密码 2026')
+})
+test('a phone whose wasm misbehaves falls back to the plain version', async () => {
+  for (const f of [e => { delete e.memory }, e => { delete e.at }, e => { e.gcmEnd = () => {} }, e => { e.pbkRun = () => {} }, e => { const m = e.memory.buffer.slice(0); e.memory = { buffer: m } }]) assert.equal(await C.load(iphone(f)), false)
+  const key = rand(32), d = rand(500); assert.deepEqual(Buffer.from(C.open('index', C.seal('index', d, key, rand(12)), key)), Buffer.from(d))
+  assert.ok(await C.load(wasm))
+})
 test('text conversion', () => { const s = '安家 é 😀\n123'; assert.deepEqual(Buffer.from(C.utf8(s)), Buffer.from(s)); assert.equal(C.text(Buffer.from(s)), s) })
 test('no syntax that older phones reject', () => {
   for (const f of ['crypto.js', 'logic.js']) assert.doesNotMatch(readFileSync(`${tmp}/${f}`, 'utf8'), /\(\?<|\?\?=|\|\|=/)

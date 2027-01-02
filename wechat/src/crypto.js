@@ -2,7 +2,7 @@
 import { gcm } from '@noble/ciphers/aes.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { hmac } from '@noble/hashes/hmac.js'
-import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
+import { pbkdf2, pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 
 const ROUNDS = 6e5
 export function utf8(s) {
@@ -25,28 +25,35 @@ export function text(b) {
 }
 const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return !d }
 
-let wasm = null   // set by load(); without it everything below still works, only slower
+let where = 0, wasm = null   // set by load(); without it everything below still works, only slower
 export async function load(instantiate) {
-  try { wasm = (await instantiate()).instance.exports } catch { wasm = null }
+  try { wasm = (await instantiate()).instance.exports; where = wasm.at(); if (!await works()) wasm = null } catch { wasm = null }
   return !!wasm
 }
-const buf = n => new Uint8Array(wasm.memory.buffer, wasm.BUF.value ?? wasm.BUF, n)
+// Phones differ in how they run wasm, so it must agree with the plain version before it is trusted.
+async function works() {
+  const key = new Uint8Array(32).map((_, i) => i * 7), iv = key.slice(3, 15), aad = utf8('index'), data = new Uint8Array(100).map((_, i) => i * 5)
+  const r = run(key, iv, aad, data, true), want = gcm(key, iv, aad).encrypt(data)
+  return same(r.out.subarray(0, 100), want.subarray(0, 100)) && same(r.tag, want.subarray(100)) &&
+    same(await derive('安家', iv, () => {}, 5), pbkdf2(sha256, utf8('安家'), iv, { c: 5, dkLen: 32 }))
+}
+const buf = n => new Uint8Array(wasm.memory.buffer, where, n)
 
-export async function derive(pass, salt, progress = () => {}) {
+export async function derive(pass, salt, progress = () => {}, rounds = ROUNDS) {
   const p = utf8(pass)
-  if (!wasm) return pbkdf2Async(sha256, p, salt, { c: ROUNDS, dkLen: 32, asyncTick: 30, onProgress: progress })
+  if (!wasm) return pbkdf2Async(sha256, p, salt, { c: rounds, dkLen: 32, asyncTick: 30, onProgress: progress })
   // Hand the wasm loop two half-finished hash states, so that it only repeats the inner step.
   const k = new Uint8Array(64)
   k.set(p.length > 64 ? sha256(p) : p)
-  const words = n => new Uint32Array(wasm.memory.buffer, wasm.BUF.value ?? wasm.BUF, n)
+  const words = n => new Uint32Array(wasm.memory.buffer, where, n)
   const st = x => { const d = new DataView(k.map(b => b ^ x).buffer); words(16).set(Array.from({ length: 16 }, (_, i) => d.getUint32(i * 4))); wasm.shaFirst(); return [...words(8)] }
   const first = hmac(sha256, p, new Uint8Array([...salt, 0, 0, 0, 1])), v = new DataView(first.buffer, first.byteOffset)
   const both = [...st(0x36), ...st(0x5c)]
   words(24).set([...both, ...Array.from({ length: 8 }, (_, i) => v.getUint32(i * 4))])
   wasm.pbkStart()
-  for (let left = ROUNDS - 1; left > 0; left -= 2e4) {
+  for (let left = rounds - 1; left > 0; left -= 2e4) {
     wasm.pbkRun(Math.min(left, 2e4))
-    progress(1 - left / ROUNDS)
+    progress(1 - left / rounds)
     await new Promise(r => setTimeout(r, 0))   // keep the screen alive
   }
   const w = words(8), out = new Uint8Array(32), o = new DataView(out.buffer)
