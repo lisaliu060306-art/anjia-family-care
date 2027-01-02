@@ -9,6 +9,11 @@ const up = createServer(async (q, s) => {
   let b = ''; for await (const c of q) b += c
   if (q.method === 'GET') return s.writeHead(401).end()
   b = JSON.parse(b); seen.push({ url: q.url, headers: q.headers, body: b })
+  if (q.url.startsWith('/api/v1/services')) {
+    if (globalThis.nosearch) return s.writeHead(400).end('{"code":"InvalidParameter","message":"private text"}')
+    for (const o of [{ search_info: { search_results: [{ index: 1, title: '头晕', site_name: '默沙东', url: 'https://www.msdmanuals.cn/x' }] }, choices: [{ finish_reason: 'null', message: { content: [] } }] }, { choices: [{ message: { content: [{ text: '先坐下' }] } }] }, { choices: [{ finish_reason: 'stop', message: { content: '休息[ref_1]' } }] }]) s.write('id:1\nevent:result\n:HTTP_STATUS/200\ndata:' + JSON.stringify({ output: o }) + '\n\n')
+    return s.end()
+  }
   if (b.model === 'gone' || (globalThis.block && b.model === 'qwen4-max')) return s.writeHead(404).end('{"error":{"code":"model_not_found","message":"private text"}}')
   if (globalThis.strict && (b.thinking || b.response_format)) return s.writeHead(400).end('{"error":{"code":"InvalidParameter"}}')
   if (b.model === 'closed') return s.writeHead(404).end('{"error":{"code":"ModelNotOpen"}}')
@@ -50,6 +55,14 @@ test('scan: qwen and anthropic', async () => {
 test('chat streams from both without breaking characters', async () => {
   assert.equal(await (await post('chat', talk)).text(), '血红蛋白')
   assert.equal(await (await post('chat', talk, { AI_PROVIDER: 'anthropic' })).text(), '血红蛋白')
+})
+test('health questions are searched, with sources behind the answer; no search still means an answer', async () => {
+  const [t, src] = (await (await post('chat', { ...talk, web: true })).text()).split('\u001e')
+  assert.equal(t, '先坐下休息[ref_1]'); assert.equal(JSON.parse(src)[0].url, 'https://www.msdmanuals.cn/x')
+  const { body, headers, url } = seen.at(-1); assert.equal(url, '/api/v1/services/aigc/multimodal-generation/generation'); assert.equal(headers['x-dashscope-sse'], 'enable')
+  assert.equal(body.parameters.search_options.forced_search, true); assert.ok(body.parameters.search_options.assigned_site_list.length <= 25); assert.equal(body.input.messages[0].role, 'system')
+  globalThis.nosearch = true; assert.equal(await (await post('chat', { ...talk, web: true })).text(), '血红蛋白'); globalThis.nosearch = false
+  assert.equal(await (await post('chat', { ...talk, web: true }, { AI_PROVIDER: 'anthropic' })).text(), '血红蛋白')
 })
 test('errors never leak provider details', async () => {
   const t = await (await post('scan', img, { AI_SCAN_MODEL: 'bad' })).text(); assert.match(t, /密钥/); assert.doesNotMatch(t, /secret/)

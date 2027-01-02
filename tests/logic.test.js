@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { analyze, answer, audit, buildContext, classify, dateOf, judge, pairUp, parseItems, parseRange, redact, types, urgent, verify } from '../src/lib/logic.js'
+import { general, unpack, unmark, analyze, answer, audit, buildContext, classify, dateOf, judge, pairUp, parseItems, parseRange, redact, types, urgent, verify } from '../src/lib/logic.js'
 import { normalize } from '../src/lib/ai.js'
 
 const rec = (o = {}) => ({ id: 'a', owner: 'x', cat: 'blood', title: '血常规', date: '2026-05-01', hospital: '', text: '', note: '', files: [], warnings: [], ...o })
@@ -78,6 +78,22 @@ test('audit flags numbers that are not in the records', () => {
   assert.deepEqual(audit('血红蛋白 112 g/L [R1][R9]', ctx, '', 1), { refs: [0], odd: ['112'], uncited: false })
   assert.equal(audit('血红蛋白 121', ctx, '', 1).uncited, true)
   assert.deepEqual(audit('正常 [R1]\n一般来说：成人约 150', ctx, '', 1).odd, [])
+})
+test('tells health questions from record look-ups', () => {
+  for (const q of ['最近总是头晕，可能是什么原因？', '贫血平时吃什么好？', '感冒药和降压药能一起吃吗？', '膝盖疼挂什么科', '白细胞偏高是什么意思', '老人便秘', '爷爷最近老说没力气，要去看医生吗？', '最近膝盖疼', '有，三天了']) assert.ok(general(q), q)
+  for (const q of ['上次血红蛋白是多少？', '最近做了哪些检查？', '上次医生说了什么？', '哪些项目有异常标记？', '对比最近两次血常规', '医生有什么建议']) assert.ok(!general(q), q)
+})
+test('web sources: only real, cited ones survive', () => {
+  const s = [{ n: 1, title: 'A', site: '默沙东', url: 'https://www.msdmanuals.cn/a' }, { n: 2, title: 'B', url: 'javascript:alert(1)' }, { n: 3, title: 'C', url: 'https://who.int/c' }]
+  const r = unpack('多喝水[ref_1]。**休息**[ref_2][ref_9]\u001e' + JSON.stringify(s))
+  assert.equal(r.text, '多喝水[ref_1]。休息'); assert.deepEqual(r.sources.map(x => x.n), [1])
+  assert.deepEqual(unpack('好[ref_1]\u001e[]'), { text: '好', sources: [] }); assert.equal(unmark('a[ref_12]b'), 'ab')
+})
+test('general answers: only record lines are checked against the records', () => {
+  const ctx = '[R1] 血红蛋白 | 121'
+  assert.deepEqual(audit('每天盐少于 5 克，血压 140/90 以上要就医[ref_1]', ctx, '', 1, true), { refs: [], odd: [], uncited: false })
+  assert.deepEqual(audit('血红蛋白 112 [R1]\n一天 1500 毫升水', ctx, '', 1, true).odd, ['112'])
+  assert.match(buildContext([], '头晕', types).text, /没有任何记录/)
 })
 test('model output is coerced, never trusted', () => {
   const n = normalize({ category: 'evil', examDate: '2026-02-31', items: [{ name: '钾', value: 4.2, flag: 'H' }, null, { value: 1 }], unclear: 'x' })

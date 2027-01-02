@@ -1,5 +1,6 @@
 // The only file that talks to the network with family data, and only after consent.
 import { normalize } from './normalize.js'
+import { unpack } from './logic.js'
 export { normalize }
 
 async function post(path, code, body, signal) {
@@ -33,7 +34,7 @@ export async function chat(code, body, onText, signal) {
     let n
     try { n = await rd.read() } catch (e) { if (signal?.aborted) throw e; throw Error('回答中断了，请再试一次。') }
     if (n.done) break
-    onText(text += dec.decode(n.value, { stream: true }))
+    onText((text += dec.decode(n.value, { stream: true })).split('\u001e')[0])
   }
-  return text.replace(/\*\*/g, '').trim()
+  return text.includes('\u001e') ? unpack(text) : unpack(text + '\u001e[]')
 }

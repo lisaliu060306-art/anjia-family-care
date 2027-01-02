@@ -213,3 +213,5 @@ footer{font-size:.8rem;padding:24px 0 calc(96px + env(safe-area-inset-bottom))}
 .tile{padding:10px 7px;gap:8px}.tile .med{width:38px;height:38px}.tile b{font-size:.88rem}.member,.btn.add{padding-right:10px}.hero:before{background-position:calc(100% + 54px) top;background-size:auto 79%}.tools{gap:2px}.brand em{font-size:.8rem}.pair{grid-template-columns:1fr}.info{padding:19px 13px 14px}.info .row:first-child{max-width:72%}.uploads{gap:7px}.uploads .btn{font-size:.87rem}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.cite.web{background:#dbe8f5;color:#2b5a88;text-decoration:none}.source{text-decoration:none;white-space:normal;text-align:left;overflow-wrap:anywhere}

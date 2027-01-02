@@ -1,22 +1,24 @@
 <view class="chatpage">
   <view class="wrap fixed"><include src="/parts/members.wxml" />
-    <view class="card chatbar"><view class="row"><view class="spark"><image src="/img/icons/Sparkles-g.svg" /></view><view class="grow"><view class="h2">安安 · 档案助手</view><view class="small">{{cloud ? 'AI 问答' : '本机档案检索'}} · 仅查看{{p.name}}的记录</view></view><image class="i22" src="/img/icons/RotateCcw-d.svg" bindtap="clear" aria-role="button" aria-label="清空对话" /></view>
+    <view class="card chatbar"><view class="row"><view class="spark"><image src="/img/icons/Sparkles-g.svg" /></view><view class="grow"><view class="h2">安安 · 健康助手</view><view class="small">{{cloud ? 'AI 问答' : '本机档案检索'}} · 结合{{p.name}}的记录</view></view><image class="i22" src="/img/icons/RotateCcw-d.svg" bindtap="clear" aria-role="button" aria-label="清空对话" /></view>
       <view class="pair"><picker range="{{scopes}}" value="{{scopeAt}}" bindchange="choose" disabled="{{busy}}"><view class="select">{{scopes[scopeAt]}}</view></picker><view class="btn" bindtap="mode"><image class="i18" src="/img/icons/{{cloud ? 'Sparkles' : 'ShieldCheck'}}-g.svg" />{{cloud ? 'AI 问答' : ai ? '仅本机' : '开启 AI'}}</view></view></view></view>
   <scroll-view class="thread" scroll-y scroll-into-view="{{at}}" scroll-with-animation>
-    <view class="welcome" wx:if="{{!log.length}}"><image class="i38" src="/img/icons/Sparkles-g.svg" /><view class="h2">想了解{{p.name}}的哪份记录？</view><view>我可以查找检查结果、对照两次报告，或帮你回顾医生的嘱咐。</view><view class="prompts"><view wx:for="{{prompts}}" wx:key="*this" data-q="{{item}}" bindtap="prompt">{{item}}</view></view></view>
+    <view class="welcome" wx:if="{{!log.length}}"><image class="i38" src="/img/icons/Sparkles-g.svg" /><view class="h2">想问什么都可以</view><view>{{cloud ? '哪里不舒服、指标什么意思、药怎么吃、挂什么科，都可以问。我也会结合' + p.name + '的报告和医生的话来回答。' : '我可以查找检查结果、对照两次报告，或帮你回顾医生的嘱咐。'}}</view><view class="prompts"><view wx:for="{{prompts}}" wx:key="*this" data-q="{{item}}" bindtap="prompt">{{item}}</view></view></view>
     <view wx:for="{{log}}" wx:key="index" class="msg" id="m{{index}}">
       <view class="question" wx:if="{{item.user}}">{{item.user}}</view>
       <view class="reply {{item.urgent ? 'urgent' : ''}}" wx:else>
         <view class="b row"><image class="i16" src="/img/icons/{{item.warn || item.urgent ? 'TriangleAlert-r' : 'Sparkles-g'}}.svg" />{{item.label}}</view>
-        <view class="muted" wx:if="{{item.live}}">正在翻看档案，可能需要十几秒…</view>
-        <text class="pre" wx:else user-select><block wx:for="{{item.parts}}" wx:for-item="s" wx:key="index"><text class="cite" wx:if="{{s.id}}" data-id="{{s.id}}" bindtap="openRecord"> {{s.t}} </text><block wx:else>{{s.t}}</block></block></text>
+        <view class="muted" wx:if="{{item.live}}">正在查资料，可能需要十几秒…</view>
+        <text class="pre" wx:else user-select><block wx:for="{{item.parts}}" wx:for-item="s" wx:key="index"><text class="cite" wx:if="{{s.id}}" data-id="{{s.id}}" bindtap="openRecord"> {{s.t}} </text><text class="cite web" wx:elif="{{s.url}}" data-url="{{s.url}}" bindtap="copy"> {{s.t}} </text><block wx:else>{{s.t}}</block></block></text>
         <view class="hint warn" wx:if="{{item.odd}}"><view>这些数字不在档案原文里，可能是计算得出或有误，请核对：{{item.odd}}</view></view>
         <view class="hint warn" wx:if="{{item.uncited}}"><view>这段回答没有标出档案来源，请不要当作档案记录。</view></view>
+        <view class="plain link" wx:for="{{item.sources}}" wx:for-item="s" wx:key="url" data-url="{{s.url}}" bindtap="copy"><text class="grow">{{s.t}}</text></view>
+        <view class="small" wx:if="{{item.sources.length}}">点一下来源可复制网址，再到浏览器打开。</view>
         <view class="plain link" wx:for="{{item.refs}}" wx:for-item="s" wx:key="id" data-id="{{s.id}}" bindtap="openRecord"><image class="i16" src="/img/icons/FileText-g.svg" />{{s.t}}</view>
       </view>
     </view>
     <view id="end" class="end" />
   </scroll-view>
-  <view class="ask"><input class="in grow" value="{{q}}" maxlength="1000" bindinput="type" bindconfirm="send" confirm-type="send" placeholder="如：上次血红蛋白是多少？" cursor-spacing="16" /><view class="btn primary {{busy ? 'off' : ''}}" bindtap="send" aria-label="发送"><image class="i18" src="/img/icons/SendHorizontal-w.svg" /></view></view>
-  <view class="small caution">请核对原件。助手不能诊断或指导用药，紧急情况请立即拨打 120。</view>
+  <view class="ask"><input class="in grow" value="{{q}}" maxlength="1000" bindinput="type" bindconfirm="send" confirm-type="send" placeholder="如：最近总头晕怎么办？" cursor-spacing="16" /><view class="btn primary {{busy ? 'off' : ''}}" bindtap="send" aria-label="发送"><image class="i18" src="/img/icons/SendHorizontal-w.svg" /></view></view>
+  <view class="small caution">助手可能出错，不能代替医生诊断，改药停药请先问医生。紧急情况请立即拨打 120。</view>
 </view>

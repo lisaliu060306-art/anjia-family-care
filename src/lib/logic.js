@@ -188,6 +188,9 @@ export function pairUp(older, newer) {
 
 export const urgent = q => /胸痛|昏迷|大出血|呼吸困难|喘不上气|急救|意识不清|突然偏瘫|说不清话|chestpain|unconscious/.test(q = q.replace(/\s/g, '').toLowerCase())
   && !/上次|之前|以前|去年|曾经|记录|报告|病历|医生说|说过|档案/.test(q)
+/** True for everyday health questions, false for ones that only look something up in the records. */
+export const general = q => /为什么|为啥|怎么办|怎么回事|怎么[治缓调降补预护照吃]|如何|原因|什么意思|什么病|能不能|可不可以|[可能](?:以)?[吃喝用做]|不能|注意|饮食|吃什么|严重|要不要|需不需要|需要|挂什么|什么科|哪个科|副作用|正常吗|危险|预防|会不会|是不是|建议|看医生|没力气|不舒服|难受|发烧|发热|咳嗽|失眠|睡不着|恶心|头晕|便秘|拉肚子|[头胃牙腿腰背嗓膝胸肚].{0,2}[疼痛酸麻胀]/.test(q) && !/医生.{0,4}建议/.test(q)
+  || !/上次|最近|这次|哪次|几次|哪天|多少|哪些(?:项目|检查|结果)|做了|记录|档案|报告|病历|对比|比较|变化|趋势|笔记|医嘱|医生[说讲]|医生.{0,4}建议|嘱咐|复诊时/.test(q)
 export const URGENT = '如果现在正在出现紧急症状，请立即拨打 120 或联系当地急救服务，不要等待应用回复。'
 
 const termOf = q => {
@@ -260,6 +263,7 @@ export const redact = s => String(s || '')
 
 /** [R1] is always rows[0], so numbering stays stable while a conversation goes on. */
 export function buildContext(rows, question, cats, budget = 45_000) {
+  if (!rows.length) return { text: '（还没有任何记录）', sent: 0 }
   const q = clean(question).toLowerCase(), term = termOf(q), tokens = [...tokensOf(q.replace(/\s/g, '')), ...(term || []).map(s => s.toLowerCase())]
   const cat = classify(q)
   const index = '全部记录目录：\n' + rows.slice(0, 300).map((r, i) => `[R${i + 1}] ${r.date} ${cats[r.cat] || ''} ${redact(r.title)}`).join('\n')
@@ -291,10 +295,22 @@ export function buildContext(rows, question, cats, budget = 45_000) {
 
 const nums = s => (clean(s).replace(/\[R\d+\]/g, ' ').match(/\d+(?:\.\d+)?/g) || []).map(n => String(+n))
 /** Checks an AI answer against the records it was given. */
-export function audit(text, context, question, count) {
+export function audit(text, context, question, count, wide = false) {
   const cited = [...new Set([...text.matchAll(/R(\d+)/g)].map(m => +m[1]))].filter(n => n >= 1 && n <= count)
   const known = new Set(nums(context.replace(/\[R\d+\]/g, ' ') + ' ' + question))
-  const facts = text.replace(/一般来说[\s\S]*/, '').replace(/(^|\n)\s*\d+[.、)]\s*/g, '$1')
+  // In a general answer only the lines that quote a record can be compared with it.
+  const facts = (wide ? text.split('\n').filter(l => /\[R\d/.test(l)).join('\n').replace(/\[ref_\d+\]/g, ' ') : text).replace(/一般来说[\s\S]*/, '').replace(/(^|\n)\s*\d+[.、)]\s*/g, '$1')
   const odd = [...new Set(nums(facts))].filter(n => !known.has(n) && !(Number.isInteger(+n) && +n <= 20) && n !== '120')
-  return { refs: cited.map(n => n - 1), odd, uncited: !cited.length && !/没有找到|未找到|请立即|120/.test(text) }
+  return { refs: cited.map(n => n - 1), odd, uncited: !wide && !cited.length && !/没有找到|未找到|请立即|120/.test(text) }
 }
+
+/** Separates an answer from its web sources, and keeps only the ones it really cites. */
+export function unpack(raw) {
+  const i = raw.indexOf('\u001e'), list = []
+  let text = i < 0 ? raw : raw.slice(0, i)
+  try { for (const s of JSON.parse(raw.slice(i + 1))) if (i >= 0 && /^https?:\/\/[^\s"'<>]+$/.test(s.url)) list.push({ n: +s.n, title: String(s.title || s.site || s.url), site: String(s.site || ''), url: s.url }) } catch {}
+  text = text.replace(/\*\*/g, '').replace(/\[ref_(\d+)\]/g, (m, n) => i < 0 || list.some(s => s.n === +n) ? m : '').trim()
+  return { text, sources: list.filter(s => text.includes(`[ref_${s.n}]`)) }
+}
+/** Drops the web markers, for a conversation that goes back to the AI or for a reader without the list. */
+export const unmark = t => t.replace(/\[ref_\d+\]/g, '')

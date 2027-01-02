@@ -2,7 +2,7 @@
 import https from 'node:https'
 import http from 'node:http'
 import { chat, config, ping, scan } from '../../server/providers.js'
-import { parts, salvage, UpstreamError } from '../../server/requests.js'
+import { MARK, parts, salvage, UpstreamError } from '../../server/requests.js'
 import { reason } from '../../server/reason.js'
 
 // WeChat may run older Node versions that lack these.
@@ -100,8 +100,8 @@ export async function main(event, _ctx, given) {
       while (history[0]?.role === 'assistant') history.shift()
       await spend(OPENID, env)
       let text = ''
-      try { for await (const t of chat(c, { question, context, history, person: str(event.person, 18) || '家人', today: day() }, signal)) text += t } catch (e) {
-        if (text.length < 40) throw e
+      try { for await (const t of chat(c, { question, context, history, web: event.web === true, person: str(event.person, 18) || '家人', today: day() }, signal)) text += t } catch (e) {
+        if (text.length < 40 || text.includes(MARK)) throw e
         return { text: text + '\n（回答没有写完，可以再问一次。）', cut: true }
       }
       return text ? { text } : { error: 'AI 没有给出回答，请换个问法。' }

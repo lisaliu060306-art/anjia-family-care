@@ -29,24 +29,29 @@ async function fresh() {
 
 const join = list => { const u = new Uint8Array(list.reduce((n, c) => n + c.length, 0)); let i = 0; for (const c of list) { u.set(c, i); i += c.length } return u }
 /** One request to the AI. Returns the text, and whether it was cut off. */
-function send(p, body) {
+function send(p, body, web) {
   return new Promise((ok, no) => {
     const chunks = []
     const finish = (status, data, late) => {
       const raw = chunks.length ? S.text(join(chunks)) : typeof data === 'string' ? data : data && data.byteLength ? S.text(new Uint8Array(data)) : JSON.stringify(data || '')
-      let text = '', end = ''
+      let text = '', end = '', sources = null, bad = ''
       for (const l of raw.split(/\r?\n/)) {
         if (l.slice(0, 5) !== 'data:' || l.includes('[DONE]')) continue
-        try { const c = (JSON.parse(l.slice(5)).choices || [])[0]; if (c) { text += c.delta && c.delta.content || ''; end = c.finish_reason || end } } catch {}
+        try {
+          const e = JSON.parse(l.slice(5))
+          if (web) { const c = Q.searchPiece(e); text += c.text; end = c.end || end; sources = c.sources || sources; bad = c.code || bad; continue }
+          const c = (e.choices || [])[0]; if (c) { text += c.delta && c.delta.content || ''; end = c.finish_reason || end }
+        } catch {}
       }
-      if (late || (status >= 200 && status < 300)) return text ? ok({ text, cut: late || end !== 'stop' }) : no(late ? Object.assign(Error('timeout'), { name: 'TimeoutError' }) : new Q.UpstreamError(502))
+      if (bad) return no(new Q.UpstreamError(502, /^[\w.-]{1,60}$/.test(bad) ? bad : ''))
+      if (late || (status >= 200 && status < 300)) return text ? ok({ text, sources, cut: late || end !== 'stop' }) : no(late ? Object.assign(Error('timeout'), { name: 'TimeoutError' }) : new Q.UpstreamError(502))
       let code = ''
       try { const e = JSON.parse(raw); code = String((e.error && (e.error.code || e.error.type)) || e.code || '') } catch {}
       no(new Q.UpstreamError(status, /^[\w.-]{1,60}$/.test(code) ? code : ''))
     }
     const task = wx.request({
-      url: p.url + '/chat/completions', method: 'POST', enableChunked: true, dataType: 'text', timeout: 120000,
-      header: { 'content-type': 'application/json', authorization: 'Bearer ' + p.token }, data: { ...body, stream: true },
+      url: web ? Q.searchUrl(p) : p.url + '/chat/completions', method: 'POST', enableChunked: true, dataType: 'text', timeout: 120000,
+      header: { 'content-type': 'application/json', authorization: 'Bearer ' + p.token, ...(web && Q.searchHeaders) }, data: web ? body : { ...body, stream: true },
       success: r => setTimeout(() => finish(r.statusCode, r.data), 0),   // the last piece can arrive just after this
       fail: e => {
         const m = String(e.errMsg || '')
@@ -83,10 +88,13 @@ exports.chat = guard(async q => {
   let r
   if (p.relay) r = await call({ action: 'chat', ...q })
   else {
-    r = await direct(p, Q.chatBody(p, { ...q, today: S.today() }))
+    const ask = { ...q, today: S.today() }
+    // Without a working search the question is still answered, just without web sources.
+    if (q.web) r = await send(p, Q.searchBody(p, ask), true).catch(e => { if (!(e instanceof Q.UpstreamError) || /arrear/i.test(e.code)) throw e })
+    r = r || await direct(p, Q.chatBody(p, ask))
     if (r.cut) r.text += '\n（回答没有写完，可以再问一次。）'
   }
-  return { ...r, text: r.text.replace(/\*\*/g, '').trim() }
+  return L.unpack(p.relay ? r.text + (r.text.includes(Q.MARK) ? '' : Q.MARK + '[]') : r.text + (Q.tail(r.sources) || Q.MARK + '[]'))
 })
 async function readPart(p, part, image) {
   const go = async () => {

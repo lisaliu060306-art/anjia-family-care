@@ -1,4 +1,4 @@
-import { UpstreamError, chatBody, parseJson, pingBody, scanBody } from './requests.js'
+import { UpstreamError, chatBody, parseJson, pingBody, scanBody, searchBody, searchHeaders, searchPiece, searchUrl, tail } from './requests.js'
 export { UpstreamError, parseJson }
 
 const defaults = {
@@ -42,10 +42,10 @@ export function config(env = process.env) {
   return c
 }
 
-async function once(c, url, path, body, signal) {
+async function once(c, url, path, body, signal, extra) {
   if (/[^\x21-\x7e]/.test(c.key)) throw new UpstreamError(0, 'key-characters')
   if (/\*{3}|\.{3}/.test(c.key)) throw new UpstreamError(0, 'key-masked')
-  const headers = { 'content-type': 'application/json' }
+  const headers = { 'content-type': 'application/json', ...extra }
   if (c.kind === 'anthropic') Object.assign(headers, { 'x-api-key': c.key, 'anthropic-version': '2023-06-01' })
   else if (c.key) headers.authorization = 'Bearer ' + c.key
   // Everything is streamed, so a healthy service answers quickly. Silence means a stuck connection.
@@ -144,7 +144,29 @@ async function read(c, { image, mime, ask }, signal) {
   return parseJson(text)
 }
 
-export const chat = (c, q, signal) => stream(c, chatBody(c, q), signal)
+/** Answers with web sources when asked to. If the search is not available, answers without it. */
+export async function* chat(c, q, signal) {
+  if (q.web && c.kind === 'qwen') {
+    let said = false
+    try { for await (const t of searched(c, q, signal)) { said = true; yield t } return } catch (e) {
+      if (said || signal?.aborted || !(e instanceof UpstreamError) || e.code.startsWith('key-') || /arrear/i.test(e.code)) throw e
+    }
+  }
+  yield* stream(c, chatBody(c, q), signal)
+}
+async function* searched(c, q, signal) {
+  const r = await once({ ...c, patience: 10_000 }, searchUrl(c), '', searchBody(c, q), signal, searchHeaders)
+  let end = '', sources
+  for await (const data of sse(r.body)) {
+    const p = searchPiece(JSON.parse(data))
+    if (p.code) throw new UpstreamError(502, /^[\w.-]{1,60}$/.test(p.code) ? p.code : '')
+    if (p.sources?.length) sources = p.sources
+    if (p.text) yield p.text
+    end = p.end || end
+  }
+  if (!end) throw new UpstreamError(502)
+  if (sources) yield tail(sources)
+}
 
 export async function* sse(body) {
   const dec = new TextDecoder()

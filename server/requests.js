@@ -37,6 +37,33 @@ export function chatBody(c, { question, person, today, history, context }) {
     : { model: c.chat, max_tokens: 4096, temperature: 0.2, ...(c.think ? {} : quick(c)), messages: [{ role: 'system', content: system }, ...messages] }
 }
 
+// Health questions are also looked up, only on sites that doctors and health authorities stand behind.
+const SITES = ['nhc.gov.cn', 'chinacdc.cn', 'nmpa.gov.cn', 'who.int', 'msdmanuals.cn', 'pumch.cn', 'cma.org.cn', 'yiigle.com', 'cnsoc.org', 'mayoclinic.org', 'nhs.uk', 'medlineplus.gov', 'cdc.gov', 'nih.gov', 'cancer.gov', 'heart.org', 'diabetes.org']
+/** Alibaba lists its sources only through its own address, not the OpenAI-style one. */
+export const searchUrl = c => c.url.split('/').slice(0, 3).join('/') + '/api/v1/services/aigc/multimodal-generation/generation'
+export const searchHeaders = { 'X-DashScope-SSE': 'enable' }
+export function searchBody(c, q) {
+  const { model, messages, max_tokens, temperature, enable_thinking } = chatBody(c, q)
+  return {
+    model, input: { messages: messages.map(m => ({ role: m.role, content: [{ text: m.content }] })) },
+    parameters: {
+      incremental_output: true, max_tokens, temperature, ...(enable_thinking === false && { enable_thinking }), enable_search: true,
+      search_options: { search_strategy: 'turbo', forced_search: true, enable_source: true, enable_citation: true, citation_format: '[ref_<number>]', assigned_site_list: SITES, intention_options: { prompt_intervene: '只检索与问题有关的医学科普、诊疗指南和药品说明书' } },
+    },
+  }
+}
+/** One event of a searched answer. */
+export function searchPiece(e) {
+  const o = e.output || {}, c = (o.choices || [])[0] || {}, t = c.message && c.message.content, end = c.finish_reason
+  return {
+    text: typeof t === 'string' ? t : Array.isArray(t) ? t.map(x => x.text || '').join('') : '',
+    end: end && end !== 'null' ? end : '', sources: (o.search_info && o.search_info.search_results) || null, code: e.code || '',
+  }
+}
+// Sources travel behind the answer, after a character that no answer contains.
+export const MARK = '\u001e'
+export const tail = list => list && list.length ? MARK + JSON.stringify(list.slice(0, 30).map(s => ({ n: s.index, title: String(s.title || '').slice(0, 120), site: String(s.site_name || '').slice(0, 40), url: String(s.url || '').slice(0, 600) }))) : ''
+
 // The mini program reads the table and the prose as two requests, which keeps each one short.
 export const parts = {
   table: '请转录这一页，按要求输出 JSON。本次只需要表格：完整输出 items、category 和 unclear，其余字段写 ""。没有表格时 items 写 []。',

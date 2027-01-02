@@ -41,7 +41,7 @@ function CloudAI() {
       : !s ? <p>正在检查…</p> : !s.ready ? <Hint>{s.offline ? '连接网络后可以开启。' : '这个网站的服务器还没有配置 AI 密钥和访问码，步骤见项目 README。现在使用本机识别和检索。'}</Hint>
         : <form class="stack" onSubmit={enable}>
           <p>开启后，识别更准，助手也能真正读懂问题。请先了解资料会去哪里：</p>
-          <ul><li><b>上传报告时</b>，报告图片会发送给{who}识别，图上的姓名等信息也会一并发送。</li><li><b>提问时</b>，问题、家人的称呼，以及相关记录的文字会发送给{who}。身份证号、手机号会先隐去。</li><li>本站服务器只转发，不保存。{who}如何保留数据，以它的服务条款为准。</li><li>档案本身仍然加密保存在这台设备上。</li></ul>
+          <ul><li><b>上传报告时</b>，报告图片会发送给{who}识别，图上的姓名等信息也会一并发送。</li><li><b>提问时</b>，问题、家人的称呼，以及相关记录的文字会发送给{who}。身份证号、手机号会先隐去。健康类问题还会由{who}在医学网站上搜索资料。</li><li>本站服务器只转发，不保存。{who}如何保留数据，以它的服务条款为准。</li><li>档案本身仍然加密保存在这台设备上。</li></ul>
           <Field n="访问码"><input type="password" required autoComplete="off" value={code} onInput={e => write(e.target.value)} placeholder="向搭建网站的家人索取" /></Field>
           <label class="row"><input type="checkbox" required checked={agree} onChange={e => ok(e.target.checked)} /><span>我了解并同意，也征得了家人的同意</span></label>
           {error && <Hint warn>{error}</Hint>}

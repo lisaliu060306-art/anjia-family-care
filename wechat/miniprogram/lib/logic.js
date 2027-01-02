@@ -29,6 +29,7 @@ __export(stdin_exports, {
   clean: () => clean,
   content: () => content,
   dateOf: () => dateOf,
+  general: () => general,
   hospital: () => hospital,
   itemsOf: () => itemsOf,
   judge: () => judge,
@@ -41,6 +42,8 @@ __export(stdin_exports, {
   redact: () => redact,
   state: () => state,
   types: () => types,
+  unmark: () => unmark,
+  unpack: () => unpack,
   urgent: () => urgent,
   validDate: () => validDate,
   verify: () => verify,
@@ -221,6 +224,7 @@ function pairUp(older, newer) {
   });
 }
 var urgent = (q) => /胸痛|昏迷|大出血|呼吸困难|喘不上气|急救|意识不清|突然偏瘫|说不清话|chestpain|unconscious/.test(q = q.replace(/\s/g, "").toLowerCase()) && !/上次|之前|以前|去年|曾经|记录|报告|病历|医生说|说过|档案/.test(q);
+var general = (q) => /为什么|为啥|怎么办|怎么回事|怎么[治缓调降补预护照吃]|如何|原因|什么意思|什么病|能不能|可不可以|[可能](?:以)?[吃喝用做]|不能|注意|饮食|吃什么|严重|要不要|需不需要|需要|挂什么|什么科|哪个科|副作用|正常吗|危险|预防|会不会|是不是|建议|看医生|没力气|不舒服|难受|发烧|发热|咳嗽|失眠|睡不着|恶心|头晕|便秘|拉肚子|[头胃牙腿腰背嗓膝胸肚].{0,2}[疼痛酸麻胀]/.test(q) && !/医生.{0,4}建议/.test(q) || !/上次|最近|这次|哪次|几次|哪天|多少|哪些(?:项目|检查|结果)|做了|记录|档案|报告|病历|对比|比较|变化|趋势|笔记|医嘱|医生[说讲]|医生.{0,4}建议|嘱咐|复诊时/.test(q);
 var URGENT = "如果现在正在出现紧急症状，请立即拨打 120 或联系当地急救服务，不要等待应用回复。";
 var termOf = (q) => {
   const s2 = q.toUpperCase(), hit = synonyms.filter((a) => a.some((w) => /^[A-Z]/.test(w) ? new RegExp(`(^|[^A-Z])${w}($|[^A-Z])`).test(s2) : s2.includes(w)));
@@ -284,6 +288,7 @@ ${text.slice(0, 500)}${text.length > 500 ? "…" : ""}`).join("\n\n"), refs);
 var redact = (s2) => String(s2 || "").replace(/(^|\D)\d{17}[\dXx](?!\d)/g, "$1[身份证号]").replace(/(^|\D)1[3-9]\d{9}(?!\d)/g, "$1[手机号]").replace(/((?:姓\s*名|患者|住址|地址|住院号|门诊号|病历号|条码号?|登记号|医保号|联系电话)\s*[:：]\s*)[^\s,，;；]+/g, "$1[已隐去]");
 function buildContext(rows, question, cats, budget = 45e3) {
   var _a;
+  if (!rows.length) return { text: "（还没有任何记录）", sent: 0 };
   const q = clean(question).toLowerCase(), term = termOf(q), tokens = [...tokensOf(q.replace(/\s/g, "")), ...(term || []).map((s2) => s2.toLowerCase())];
   const cat = classify(q);
   const index = "全部记录目录：\n" + rows.slice(0, 300).map((r, i) => `[R${i + 1}] ${r.date} ${cats[r.cat] || ""} ${redact(r.title)}`).join("\n");
@@ -315,13 +320,24 @@ function buildContext(rows, question, cats, budget = 45e3) {
 （共 ${rows.length} 条记录，本次附上与问题最相关的 ${used.length} 条详情）` : ""), sent: used.length };
 }
 var nums = (s2) => (clean(s2).replace(/\[R\d+\]/g, " ").match(/\d+(?:\.\d+)?/g) || []).map((n) => String(+n));
-function audit(text, context, question, count) {
+function audit(text, context, question, count, wide = false) {
   const cited = [...new Set([...text.matchAll(/R(\d+)/g)].map((m) => +m[1]))].filter((n) => n >= 1 && n <= count);
   const known = new Set(nums(context.replace(/\[R\d+\]/g, " ") + " " + question));
-  const facts = text.replace(/一般来说[\s\S]*/, "").replace(/(^|\n)\s*\d+[.、)]\s*/g, "$1");
+  const facts = (wide ? text.split("\n").filter((l) => /\[R\d/.test(l)).join("\n").replace(/\[ref_\d+\]/g, " ") : text).replace(/一般来说[\s\S]*/, "").replace(/(^|\n)\s*\d+[.、)]\s*/g, "$1");
   const odd = [...new Set(nums(facts))].filter((n) => !known.has(n) && !(Number.isInteger(+n) && +n <= 20) && n !== "120");
-  return { refs: cited.map((n) => n - 1), odd, uncited: !cited.length && !/没有找到|未找到|请立即|120/.test(text) };
+  return { refs: cited.map((n) => n - 1), odd, uncited: !wide && !cited.length && !/没有找到|未找到|请立即|120/.test(text) };
 }
+function unpack(raw) {
+  const i = raw.indexOf(""), list = [];
+  let text = i < 0 ? raw : raw.slice(0, i);
+  try {
+    for (const s2 of JSON.parse(raw.slice(i + 1))) if (i >= 0 && /^https?:\/\/[^\s"'<>]+$/.test(s2.url)) list.push({ n: +s2.n, title: String(s2.title || s2.site || s2.url), site: String(s2.site || ""), url: s2.url });
+  } catch (e) {
+  }
+  text = text.replace(/\*\*/g, "").replace(/\[ref_(\d+)\]/g, (m, n) => i < 0 || list.some((s2) => s2.n === +n) ? m : "").trim();
+  return { text, sources: list.filter((s2) => text.includes(`[ref_${s2.n}]`)) };
+}
+var unmark = (t) => t.replace(/\[ref_\d+\]/g, "");
 
 // src/lib/normalize.js
 var s = (v, n = 200) => v == null || typeof v === "object" ? "" : String(v).trim().slice(0, n);

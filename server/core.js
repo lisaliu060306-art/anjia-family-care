@@ -82,7 +82,7 @@ export async function handle(req, env = process.env) {
   const history = (Array.isArray(b.history) ? b.history : []).slice(-8)
     .filter(m => ['user', 'assistant'].includes(m?.role) && m.content).map(m => ({ role: m.role, content: str(m.content, 2000) }))
   while (history[0]?.role === 'assistant') history.shift()
-  const it = chat(c, { question, context, history, person: str(b.person, 18) || '家人', today: /^\d{4}-\d\d-\d\d$/.test(b.today) ? b.today : new Date().toISOString().slice(0, 10) }, signal)
+  const it = chat(c, { question, context, history, web: b.web === true, person: str(b.person, 18) || '家人', today: /^\d{4}-\d\d-\d\d$/.test(b.today) ? b.today : new Date().toISOString().slice(0, 10) }, signal)
   let first
   try { first = await it.next() } catch (e) { return explain(e) }
   if (first.done) return json({ error: 'AI 没有给出回答，请换个问法。' }, 502)

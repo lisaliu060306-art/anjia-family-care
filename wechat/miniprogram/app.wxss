@@ -106,3 +106,5 @@ image{display:block;flex-shrink:0}
 .thread .end{height:16px}
 .ask{display:flex;gap:8px;padding:10px 14px 6px;flex-shrink:0}.ask .in{width:auto}
 .caution{text-align:center;font-size:12px;padding:0 10px 10px;flex-shrink:0}
+
+.cite.web{background:#dbe8f5;color:#2b5a88}
